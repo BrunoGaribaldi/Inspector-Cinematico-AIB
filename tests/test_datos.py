@@ -35,3 +35,9 @@ def test_limpieza_saca_las_no_laterales_y_corrige_los_lados():
     assert a["toma_id"].nunique() == 86
     assert not a["no_lateral"].any()
     assert not a["lado_invertido"].any()
+
+
+def test_contraluz_no_queda_como_pintura():
+    d = datos.corregir_manifiesto(datos.cargar_manifiesto())
+    assert "contraluz (negro)" not in set(d["pintura_color"])
+    assert set(d.loc[d["pozo"].isin(datos.CORRECCIONES_PINTURA), "pintura_color"]) == {"óxido"}

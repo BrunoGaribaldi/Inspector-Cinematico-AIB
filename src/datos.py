@@ -114,9 +114,21 @@ def orientacion(d, a):
 CORRECCIONES_VISTA = {"diagnali": "diagonali"}
 
 
-def corregir_manifiesto(d):
-    """Correcciones de etiquetas mal escritas. El archivo congelado no se modifica."""
+# "contraluz (negro)" no es un color: es una condicion de luz de algunas tomas. Con luz normal
+# el yugo de esos 5 pozos se ve oxido (paso 7 del EDA, 29/10/2026).
+CORRECCIONES_PINTURA = {"P03": "óxido", "P04": "óxido", "P19": "óxido", "P26": "óxido", "P27": "óxido"}
+
+
+def corregir_pintura(d):
     d = d.copy()
+    corregir = d["pozo"].isin(CORRECCIONES_PINTURA)
+    d.loc[corregir, "pintura_color"] = d.loc[corregir, "pozo"].map(CORRECCIONES_PINTURA)
+    return d
+
+
+def corregir_manifiesto(d):
+    """Correcciones de etiquetas. El archivo congelado no se modifica."""
+    d = corregir_pintura(d)
     d["vista"] = d["vista"].replace(CORRECCIONES_VISTA)
     return d
 
@@ -151,6 +163,23 @@ def perfil_pozos(a):
         derecha=("vista", lambda s: int((s == "laterald").sum())),
         franjas=("franja", "nunique"),
         fotos_1080p=("ancho", lambda s: int((s == 1920).sum())),
+    )
+
+
+def por_toma(a):
+    """Una fila por toma. La luz y el clima son de la toma: medirlos por foto los cuenta 40 veces."""
+    return a.groupby("toma_id").agg(
+        pozo=("pozo", "first"),
+        yacimiento=("yacimiento", "first"),
+        pintura=("pintura_color", "first"),
+        franja=("franja", "first"),
+        cielo=("condicion_cielo", "first"),
+        resolucion=("ancho", lambda s: "4K" if s.iloc[0] == 3840 else "1080p"),
+        fotos=("imagen", "size"),
+        lluvia_mm=("lluvia_mm", "max"),
+        humedad_pct=("humedad_pct", "mean"),
+        radiacion_wm2=("radiacion_wm2", "mean"),
+        visibilidad_m=("visibilidad_m", "mean"),
     )
 
 
