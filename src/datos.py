@@ -139,6 +139,21 @@ def limpiar_alcance(d, a):
     return a, registro
 
 
+def perfil_pozos(a):
+    """Una fila por pozo con lo que se usa para describirlo y para repartirlo en el split."""
+    return a.groupby("pozo").agg(
+        yacimiento=("yacimiento", "first"),
+        pintura=("pintura_color", "first"),
+        fotos=("imagen", "size"),
+        videos=("video_id", "nunique"),
+        tomas=("toma_id", "nunique"),
+        izquierda=("vista", lambda s: int((s == "laterali").sum())),
+        derecha=("vista", lambda s: int((s == "laterald").sum())),
+        franjas=("franja", "nunique"),
+        fotos_1080p=("ancho", lambda s: int((s == 1920).sum())),
+    )
+
+
 def _leer(ruta):
     img = cv2.imread(ruta)
     if img is None:
