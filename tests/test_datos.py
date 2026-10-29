@@ -12,3 +12,26 @@ def test_alcance_son_las_laterales_sin_el_pozo_de_iluminacion():
 def test_el_alcance_cumple_el_contrato():
     a, _ = datos.filtrar_alcance(datos.cargar_manifiesto())
     assert datos.validar(a).empty
+
+
+def test_orientacion_marca_las_fotos_que_no_son_laterales():
+    d = datos.cargar_manifiesto()
+    a, _ = datos.filtrar_alcance(d)
+    a = datos.orientacion(d, a)
+    assert a["no_lateral"].sum() == 78
+    assert a.loc[a["lado_invertido"], "toma_id"].nunique() == 6
+
+
+def test_correccion_del_manifiesto_deja_el_contrato_limpio():
+    d = datos.corregir_manifiesto(datos.cargar_manifiesto())
+    assert datos.validar(d).empty
+
+
+def test_limpieza_saca_las_no_laterales_y_corrige_los_lados():
+    d = datos.corregir_manifiesto(datos.cargar_manifiesto())
+    a, _ = datos.filtrar_alcance(d)
+    a, _ = datos.limpiar_alcance(d, a)
+    assert len(a) == 3932
+    assert a["toma_id"].nunique() == 86
+    assert not a["no_lateral"].any()
+    assert not a["lado_invertido"].any()

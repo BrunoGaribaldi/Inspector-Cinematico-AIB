@@ -3,6 +3,7 @@ import os
 from concurrent.futures import ThreadPoolExecutor
 
 import cv2
+import numpy as np
 import pandas as pd
 
 from src import config
@@ -79,6 +80,63 @@ def filtrar_alcance(d):
     registro = pd.DataFrame([{"paso": p, "fotos": len(x), "pozos": x["pozo"].nunique(),
                               "tomas": x["toma_id"].nunique()} for p, x in pasos])
     return d.copy(), registro
+
+
+UMBRAL_LATERAL = 30  # grados que se tolera alejarse de mirar a 90 del frente
+SIGNO_LADO = {"laterali": 1, "laterald": -1}
+
+
+def _media_circular(grados):
+    r = np.deg2rad(grados)
+    return np.rad2deg(np.arctan2(np.sin(r).mean(), np.cos(r).mean()))
+
+
+def _con_signo(grados):
+    return (grados + 180) % 360 - 180
+
+
+def orientacion(d, a):
+    """Angulo de cada foto respecto del frente del equipo, tomado de sus tomas frontales.
+
+    Una lateral pura mira a 90 grados del frente. Se marca no_lateral si se aleja mas de
+    UMBRAL_LATERAL, y lado_invertido si mira al lado contrario al que dice su vista.
+    Los pozos sin toma frontal quedan con angulo vacio: no se pueden verificar asi.
+    """
+    frente = d[d["vista"] == "frontal"].groupby("pozo")["gb_yaw"].agg(_media_circular)
+    a = a.copy()
+    a["angulo_frente"] = _con_signo(a["gb_yaw"] - a["pozo"].map(frente))
+    medible = a["angulo_frente"].notna()
+    a["no_lateral"] = medible & ((a["angulo_frente"].abs() - 90).abs() > UMBRAL_LATERAL)
+    a["lado_invertido"] = medible & (np.sign(a["angulo_frente"]) != a["vista"].map(SIGNO_LADO))
+    return a
+
+
+CORRECCIONES_VISTA = {"diagnali": "diagonali"}
+
+
+def corregir_manifiesto(d):
+    """Correcciones de etiquetas mal escritas. El archivo congelado no se modifica."""
+    d = d.copy()
+    d["vista"] = d["vista"].replace(CORRECCIONES_VISTA)
+    return d
+
+
+def limpiar_alcance(d, a):
+    """Saca las fotos que no son laterales y corrige el lado de las tomas invertidas.
+
+    Decisiones del 29/10/2026, tomadas a partir del paso 2 del EDA.
+    """
+    a = orientacion(d, a)
+    pasos = [("alcance", a)]
+    a = a[~a["no_lateral"]].copy()
+    pasos.append(("sin fotos que no son laterales", a))
+    invertidas = a["lado_invertido"]
+    a.loc[invertidas, "vista"] = a.loc[invertidas, "vista"].map({"laterali": "laterald", "laterald": "laterali"})
+    a = orientacion(d, a)
+    registro = pd.DataFrame([{"paso": p, "fotos": len(x), "pozos": x["pozo"].nunique(),
+                              "tomas": x["toma_id"].nunique()} for p, x in pasos])
+    registro["lados_corregidos"] = [0, int(invertidas.sum())]
+    return a, registro
 
 
 def _leer(ruta):
