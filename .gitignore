@@ -29,11 +29,11 @@ Thumbs.db
 desktop.ini
 
 # Datos y modelos pesados — descomentar lo que corresponda a tu proyecto
-# data/raw/*
-# !data/raw/.gitkeep
-# models/*.pkl
-# models/*.h5
-# models/*.pt
+data/raw/*
+!data/raw/.gitkeep
+data/processed/*
+!data/processed/.gitkeep
+models/*.pt
 
 # Variables de entorno / credenciales — NUNCA subir esto
 .env
