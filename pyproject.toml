@@ -1,7 +1,7 @@
 [project]
 name = "detector-yugo-aib"
 version = "0.1.0"
-description = "Detector YOLO del yugo de AIB en video de dron, vista lateral."
+description = "Detector del yugo de AIB en video de dron, vista lateral."
 readme = "README.md"
 requires-python = ">=3.12,<3.13"
 dependencies = [

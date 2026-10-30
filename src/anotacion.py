@@ -3,12 +3,10 @@ import json
 import numpy as np
 import pandas as pd
 
-from src import calidad, config
+from src import calidad
 
-ANOTADORES = ["bautista", "bruno"]
-ORDEN_CONJUNTOS = ["val", "test", "train"]  # la evaluacion se anota primero y completa
+CONJUNTOS = ["train", "val", "test"]
 SIN_PREANOTACION = {"test"}  # en test se anota desde cero: la referencia no sale de las cajas del modelo viejo
-FOTOS_ACUERDO = 60
 ETIQUETA = "rod_head"
 
 CONFIG_LABEL_STUDIO = f"""<View>
@@ -58,45 +56,14 @@ def priorizar(a):
     return a
 
 
-def elegir_acuerdo(a, n=FOTOS_ACUERDO, semilla=config.SEMILLA):
-    """Fotos que anotan los dos por separado: un tercio por yacimiento, de las mas prioritarias,
-    incluyendo las condiciones dificiles marcadas en el paso 5 y el pozo E02."""
-    rng = np.random.default_rng(semilla)
-    candidatas = a[a["orden_pozo"] < 15]
-    forzadas = []
-    for marca in ["contraluz", "destello", "nitidez_baja"]:
-        forzadas += list(rng.choice(a.index[a[marca]], size=2, replace=False))
-    forzadas += list(rng.choice(candidatas.index[candidatas["pozo"] == "E02"], size=4, replace=False))
-    elegidas = set(forzadas)
-    por_yacimiento = n // a["yacimiento"].nunique()
-    for yac, g in candidatas.groupby("yacimiento"):
-        ya = sum(1 for i in elegidas if a.loc[i, "yacimiento"] == yac)
-        resto = g.index.difference(list(elegidas))
-        elegidas |= set(rng.choice(resto, size=max(0, por_yacimiento - ya), replace=False))
-    return pd.Index(sorted(elegidas))
-
-
 def armar_lista(a, asignacion):
-    """Lista completa para anotar: orden global, conjunto, anotador y si lleva pre-anotacion."""
+    """Las fotos de cada conjunto, ordenadas, con la marca de si llevan pre-anotacion."""
     a = priorizar(a)
     a["conjunto"] = a["pozo"].map(asignacion)
-    a["acuerdo"] = a.index.isin(elegir_acuerdo(a))
-
-    principal = a[~a["acuerdo"]].copy()
-    principal["anotador"] = ""
-    for k, (_, g) in enumerate(principal.sort_values("pozo").groupby("pozo")):
-        turno = [ANOTADORES[(k + j) % 2] for j in range(len(g))]
-        principal.loc[g.sort_values("orden_pozo").index, "anotador"] = turno
-    a["anotador"] = principal["anotador"].reindex(a.index).fillna("los dos")
-
-    a["preanotada"] = (~a["conjunto"].isin(SIN_PREANOTACION)) & (~a["acuerdo"]) & a["yolo_conf"].notna()
-    # las fotos de acuerdo cuentan como las primeras de su pozo, asi el total por pozo sigue parejo
-    previas = a.groupby("pozo")["acuerdo"].transform("sum")
-    turno = a.sort_values("orden_pozo").groupby(["pozo", "acuerdo"]).cumcount() + previas * ~a["acuerdo"]
-    clave = a["conjunto"].map({c: i for i, c in enumerate(ORDEN_CONJUNTOS)})
-    a = a.assign(_clave=clave, _turno=turno).sort_values(["acuerdo", "_clave", "_turno", "pozo"], ascending=[False, True, True, True])
-    a["orden"] = range(1, len(a) + 1)
-    return a.drop(columns=["_clave", "_turno"])
+    a["preanotada"] = (~a["conjunto"].isin(SIN_PREANOTACION)) & a["yolo_conf"].notna()
+    a = a.sort_values(["conjunto", "orden_pozo", "pozo"])
+    a["orden"] = a.groupby("conjunto").cumcount() + 1
+    return a
 
 
 def _ruta_label_studio(imagen):
@@ -126,15 +93,15 @@ def tarea(r):
 
 
 def exportar(lista, carpeta):
-    """Un archivo de tareas por anotador y uno de acuerdo (para los dos), mas la configuracion."""
+    """Un archivo de tareas por conjunto, mas la configuracion de Label Studio."""
     carpeta.mkdir(parents=True, exist_ok=True)
     (carpeta / "labelstudio_config.xml").write_text(CONFIG_LABEL_STUDIO, encoding="utf-8")
     archivos = {}
-    grupos = {"acuerdo": lista[lista["acuerdo"]], **{p: lista[lista["anotador"] == p] for p in ANOTADORES}}
-    for nombre, g in grupos.items():
-        ruta = carpeta / f"labelstudio_{nombre}.json"
-        ruta.write_text(json.dumps([tarea(r) for _, r in g.sort_values("orden").iterrows()], ensure_ascii=False), encoding="utf-8")
-        archivos[nombre] = (ruta.name, len(g))
-    columnas = ["orden", "imagen", "pozo", "toma_id", "conjunto", "anotador", "acuerdo", "preanotada", "orden_pozo", "fase"]
+    for conjunto in CONJUNTOS:
+        g = lista[lista["conjunto"] == conjunto].sort_values("orden")
+        ruta = carpeta / f"labelstudio_{conjunto}.json"
+        ruta.write_text(json.dumps([tarea(r) for _, r in g.iterrows()], ensure_ascii=False), encoding="utf-8")
+        archivos[conjunto] = (ruta.name, len(g))
+    columnas = ["orden", "imagen", "pozo", "toma_id", "conjunto", "preanotada", "orden_pozo", "fase"]
     lista[columnas].to_csv(carpeta / "anotar.csv", index=False)
     return archivos

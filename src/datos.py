@@ -1,8 +1,5 @@
 import hashlib
-import os
-from concurrent.futures import ThreadPoolExecutor
 
-import cv2
 import numpy as np
 import pandas as pd
 
@@ -115,7 +112,7 @@ CORRECCIONES_VISTA = {"diagnali": "diagonali"}
 
 
 # "contraluz (negro)" no es un color: es una condicion de luz de algunas tomas. Con luz normal
-# el yugo de esos 5 pozos se ve oxido (paso 7 del EDA, 29/10/2026).
+# el yugo de esos 5 pozos se ve oxido (paso 2 del EDA, 29/10/2026).
 CORRECCIONES_PINTURA = {"P03": "óxido", "P04": "óxido", "P19": "óxido", "P26": "óxido", "P27": "óxido"}
 
 
@@ -181,22 +178,3 @@ def por_toma(a):
         radiacion_wm2=("radiacion_wm2", "mean"),
         visibilidad_m=("visibilidad_m", "mean"),
     )
-
-
-def _leer(ruta):
-    img = cv2.imread(ruta)
-    if img is None:
-        return False, None, None
-    alto, ancho = img.shape[:2]
-    return True, ancho, alto
-
-
-def verificar_imagenes(d, hilos=8):
-    """Abre cada foto y compara su resolucion real con la del manifiesto."""
-    with ThreadPoolExecutor(hilos) as ex:
-        leidas = list(ex.map(_leer, d["ruta"]))
-    v = pd.DataFrame(leidas, columns=["abre", "ancho_real", "alto_real"], index=d.index)
-    v["imagen"] = d["imagen"]
-    v["existe"] = d["ruta"].map(os.path.exists)
-    v["resolucion_ok"] = (v["ancho_real"] == d["ancho"]) & (v["alto_real"] == d["alto"])
-    return v

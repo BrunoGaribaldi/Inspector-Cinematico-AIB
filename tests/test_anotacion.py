@@ -1,7 +1,9 @@
+import json
+
 import pandas as pd
 import pytest
 
-from src import anotacion, calidad, datos, split
+from src import anotacion, datos, split
 
 
 @pytest.fixture(scope="module")
@@ -9,33 +11,23 @@ def lista():
     d = datos.corregir_manifiesto(datos.cargar_manifiesto())
     a, _ = datos.filtrar_alcance(d)
     a, _ = datos.limpiar_alcance(d, a)
-    a = calidad.marcar_calidad(a)
     asignacion, _ = split.generar(a, datos.perfil_pozos(a), candidatos=30)
     return anotacion.armar_lista(a, asignacion)
 
 
-def test_todas_las_fotos_una_vez_y_repartidas_por_mitades(lista):
-    assert len(lista) == 3932 and lista["orden"].is_unique
-    conteo = lista["anotador"].value_counts()
-    assert conteo["los dos"] == anotacion.FOTOS_ACUERDO
-    assert abs(conteo["bautista"] - conteo["bruno"]) <= 1
+def test_todas_las_fotos_una_vez(lista):
+    assert len(lista) == 3932 and lista["imagen"].is_unique
+    assert lista.groupby("conjunto")["orden"].apply(lambda s: s.is_unique).all()
 
 
-def test_acuerdo_primero_y_despues_val_test_train(lista):
-    orden = lista.sort_values("orden")
-    assert orden["acuerdo"].iloc[:anotacion.FOTOS_ACUERDO].all()
-    resto = orden.loc[~orden["acuerdo"], "conjunto"]
-    assert list(dict.fromkeys(resto)) == anotacion.ORDEN_CONJUNTOS
-
-
-def test_test_y_acuerdo_sin_preanotacion(lista):
+def test_test_sin_preanotacion(lista):
     assert not lista.loc[lista["conjunto"] == "test", "preanotada"].any()
-    assert not lista.loc[lista["acuerdo"], "preanotada"].any()
+    fuera = lista[lista["conjunto"] != "test"]
+    assert (fuera["preanotada"] == fuera["yolo_conf"].notna()).all()
 
 
 def test_cortar_la_lista_deja_pozos_parejos(lista):
-    # contando tambien las de acuerdo, que salen de las primeras de cada pozo
-    val = lista[lista["conjunto"] == "val"].sort_values(["acuerdo", "orden"], ascending=[False, True])
+    val = lista[lista["conjunto"] == "val"].sort_values("orden")
     tam = val.head(200).groupby("pozo").size()
     assert tam.max() - tam.min() <= 1
 
@@ -45,3 +37,11 @@ def test_cajas_dentro_de_la_foto(lista):
     v = pd.DataFrame([t["predictions"][0]["result"][0]["value"] for t in tareas])
     assert (v["x"] >= 0).all() and (v["y"] >= 0).all()
     assert ((v["x"] + v["width"]) <= 100.01).all() and ((v["y"] + v["height"]) <= 100.01).all()
+
+
+def test_un_archivo_por_conjunto(lista, tmp_path):
+    archivos = anotacion.exportar(lista, tmp_path)
+    assert set(archivos) == set(anotacion.CONJUNTOS)
+    tareas = {c: json.loads((tmp_path / archivos[c][0]).read_text(encoding="utf-8")) for c in archivos}
+    assert sum(len(t) for t in tareas.values()) == len(lista)
+    assert not any("predictions" in t for t in tareas["test"])

@@ -6,7 +6,7 @@ from src import config
 CONJUNTOS = ["train", "val", "test"]
 PROPORCIONES = {"train": 0.6, "val": 0.2, "test": 0.2}
 ESTRATOS = ["yacimiento", "pintura"]
-FIJOS = {"E02": "test"}  # asegura un pozo de Fernandez Oro en test (paso 9 del EDA)
+FIJOS = {"E02": "test"}  # asegura un pozo de Fernandez Oro en test (paso 8 del EDA)
 CANDIDATOS = 1000
 
 
