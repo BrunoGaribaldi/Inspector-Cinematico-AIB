@@ -20,10 +20,9 @@ def test_todas_las_fotos_una_vez(lista):
     assert lista.groupby("conjunto")["orden"].apply(lambda s: s.is_unique).all()
 
 
-def test_test_sin_preanotacion(lista):
-    assert not lista.loc[lista["conjunto"] == "test", "preanotada"].any()
-    fuera = lista[lista["conjunto"] != "test"]
-    assert (fuera["preanotada"] == fuera["yolo_conf"].notna()).all()
+def test_preanotadas_son_las_que_tienen_caja_del_modelo_viejo(lista):
+    assert (lista["preanotada"] == lista["yolo_conf"].notna()).all()
+    assert lista.groupby("conjunto")["preanotada"].any().all()
 
 
 def test_cortar_la_lista_deja_pozos_parejos(lista):
@@ -44,4 +43,5 @@ def test_un_archivo_por_conjunto(lista, tmp_path):
     assert set(archivos) == set(anotacion.CONJUNTOS)
     tareas = {c: json.loads((tmp_path / archivos[c][0]).read_text(encoding="utf-8")) for c in archivos}
     assert sum(len(t) for t in tareas.values()) == len(lista)
-    assert not any("predictions" in t for t in tareas["test"])
+    for c, g in lista.groupby("conjunto"):
+        assert sum("predictions" in t for t in tareas[c]) == g["preanotada"].sum()

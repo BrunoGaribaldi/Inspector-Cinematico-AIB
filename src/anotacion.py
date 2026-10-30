@@ -6,7 +6,6 @@ import pandas as pd
 from src import calidad
 
 CONJUNTOS = ["train", "val", "test"]
-SIN_PREANOTACION = {"test"}  # en test se anota desde cero: la referencia no sale de las cajas del modelo viejo
 ETIQUETA = "rod_head"
 
 CONFIG_LABEL_STUDIO = f"""<View>
@@ -60,7 +59,7 @@ def armar_lista(a, asignacion):
     """Las fotos de cada conjunto, ordenadas, con la marca de si llevan pre-anotacion."""
     a = priorizar(a)
     a["conjunto"] = a["pozo"].map(asignacion)
-    a["preanotada"] = (~a["conjunto"].isin(SIN_PREANOTACION)) & a["yolo_conf"].notna()
+    a["preanotada"] = a["yolo_conf"].notna()  # donde el modelo viejo no detecto, no hay caja que sugerir
     a = a.sort_values(["conjunto", "orden_pozo", "pozo"])
     a["orden"] = a.groupby("conjunto").cumcount() + 1
     return a
