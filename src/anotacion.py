@@ -1,11 +1,5 @@
-import json
-
 import numpy as np
-import pandas as pd
 
-from src import calidad
-
-CONJUNTOS = ["train", "val", "test"]
 ETIQUETA = "rod_head"
 
 CONFIG_LABEL_STUDIO = f"""<View>
@@ -16,53 +10,28 @@ CONFIG_LABEL_STUDIO = f"""<View>
 </View>
 """
 
+SEMILLAS_MINIMAS = 10
+FOTOS_POR_SEMILLA = 4.5
 
-def _orden_en_toma(g):
-    """Ordena las fotos de una toma: primero repartidas a lo largo de la carrera y distintas entre si.
+# Vuelos de CAm-24 que se anotan, con el motivo de cada uno. Cada vuelo son dos tomas, una por lado.
+VUELOS_CAM24 = {
+    "lluvia medida, 0,10 mm": ("20261008_170505", "20261008_170652"),
+    "lluvia medida, 0,49 mm": ("20261012_140517", "20261012_140704"),
+    "lluvia medida, 2,9 a 3,3 mm": ("20261012_170734", "20261012_170923"),
+    "mañana despejada": ("20261012_082039", "20261012_082227"),
+    "mucho sol al mediodía": ("20261011_140503", "20261011_140651"),
+    "sol bajo a la tarde": ("20261011_170517", "20261011_170705"),
+    "nublado muy oscuro": ("20261015_080522", "20261015_080710"),
+    "mañana siguiente a la lluvia, con el suelo mojado": ("20261013_080500", "20261013_080648"),
+    "nublado con mucha radiación": ("20261010_110508", "20261010_110656"),
+}
 
-    Arranca por un extremo de la carrera y despues elige siempre la foto mas lejos (en fase)
-    de las ya elegidas, asi la segunda es el otro extremo. Las casi duplicadas de una ya elegida quedan para el final.
-    """
+
+def elegir_semillas(g):
+    """Fotos de una toma que se anotan a mano: repartidas parejas en la fase, con la primera y la ultima."""
     g = g.sort_values("fase")
-    fase = g["fase"].to_numpy()
-    huella = np.array([int(x, 16) for x in g["phash"]], dtype=np.uint64)
-    pendientes = list(range(len(g)))
-    elegidas = []
-    while pendientes:
-        if not elegidas:
-            i = pendientes[0]
-        else:
-            distintas = [p for p in pendientes
-                         if calidad._bits_distintos(huella[elegidas] ^ huella[p]).min() > calidad.UMBRAL_CASI_DUPLICADO]
-            candidatas = distintas or pendientes
-            lejania = [np.abs(fase[elegidas] - fase[p]).min() for p in candidatas]
-            i = candidatas[int(np.argmax(lejania))]
-        elegidas.append(i)
-        pendientes.remove(i)
-    return pd.Series(range(len(g)), index=g.index[elegidas])
-
-
-def priorizar(a):
-    """Agrega el orden de prioridad de cada foto dentro de su pozo.
-
-    Las tomas de un pozo se intercalan (la 1.a de cada toma, despues la 2.a, ...), asi que cortar
-    la lista en cualquier punto deja a todos los pozos con la misma cantidad de fotos.
-    """
-    a = a.copy()
-    a["orden_toma"] = pd.concat([_orden_en_toma(g) for _, g in a.groupby("toma_id")])
-    a = a.sort_values(["pozo", "orden_toma", "toma_id"])
-    a["orden_pozo"] = a.groupby("pozo").cumcount()
-    return a
-
-
-def armar_lista(a, asignacion):
-    """Las fotos de cada conjunto, ordenadas, con la marca de si llevan pre-anotacion."""
-    a = priorizar(a)
-    a["conjunto"] = a["pozo"].map(asignacion)
-    a["preanotada"] = a["yolo_conf"].notna()  # donde el modelo viejo no detecto, no hay caja que sugerir
-    a = a.sort_values(["conjunto", "orden_pozo", "pozo"])
-    a["orden"] = a.groupby("conjunto").cumcount() + 1
-    return a
+    n = min(len(g), max(SEMILLAS_MINIMAS, round(len(g) / FOTOS_POR_SEMILLA)))
+    return g.iloc[np.unique(np.round(np.linspace(0, len(g) - 1, n)).astype(int))]
 
 
 def _ruta_label_studio(imagen):
@@ -71,9 +40,9 @@ def _ruta_label_studio(imagen):
 
 
 def tarea(r):
-    t = {"data": {"image": _ruta_label_studio(r["imagen"]), "orden": int(r["orden"]), "pozo": r["pozo"],
-                  "toma": r["toma_id"], "conjunto": r["conjunto"]}}
-    if r["preanotada"]:
+    """Tarea de Label Studio para una foto, con la caja del modelo viejo como sugerencia si la hay."""
+    t = {"data": {"image": _ruta_label_studio(r["imagen"]), "pozo": r["pozo"], "toma": r["toma_id"]}}
+    if r["yolo_conf"] == r["yolo_conf"]:
         W, H = float(r["ancho"]), float(r["alto"])
         t["predictions"] = [{
             "model_version": "yolov26x_produccion",
@@ -89,18 +58,3 @@ def tarea(r):
             }],
         }]
     return t
-
-
-def exportar(lista, carpeta):
-    """Un archivo de tareas por conjunto, mas la configuracion de Label Studio."""
-    carpeta.mkdir(parents=True, exist_ok=True)
-    (carpeta / "labelstudio_config.xml").write_text(CONFIG_LABEL_STUDIO, encoding="utf-8")
-    archivos = {}
-    for conjunto in CONJUNTOS:
-        g = lista[lista["conjunto"] == conjunto].sort_values("orden")
-        ruta = carpeta / f"labelstudio_{conjunto}.json"
-        ruta.write_text(json.dumps([tarea(r) for _, r in g.iterrows()], ensure_ascii=False), encoding="utf-8")
-        archivos[conjunto] = (ruta.name, len(g))
-    columnas = ["orden", "imagen", "pozo", "toma_id", "conjunto", "preanotada", "orden_pozo", "fase"]
-    lista[columnas].to_csv(carpeta / "anotar.csv", index=False)
-    return archivos

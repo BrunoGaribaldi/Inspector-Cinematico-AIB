@@ -1,0 +1,9 @@
+# Para la máquina donde se entrena. Va aparte de pyproject.toml porque ultralytics instala opencv-python,
+# que choca con el opencv-python-headless del resto del proyecto.
+# torch con CUDA 13: pip install -r requirements-entrenamiento.txt --extra-index-url https://download.pytorch.org/whl/cu130
+ultralytics==8.4.53
+torch==2.12.0
+torchvision==0.27.0
+opencv-python==4.13.0.92
+numpy==2.4.6
+pandas==3.1.0

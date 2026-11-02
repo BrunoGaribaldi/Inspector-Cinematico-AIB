@@ -244,7 +244,7 @@ uv pip install -e .
 > cuál y con qué kernel.
 
 ```bash
-jupyter notebook notebooks/01_eda.ipynb
+jupyter notebook notebooks/01_anotacion.ipynb
 ```
 
 [Ejemplo de uso del modelo/script principal, con input y output de ejemplo.]

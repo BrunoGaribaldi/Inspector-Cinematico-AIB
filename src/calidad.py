@@ -43,11 +43,11 @@ def fotos_distintas(a, umbral=UMBRAL_CASI_DUPLICADO):
     return pd.Series(conteo, name="fotos_distintas")
 
 
-# Umbrales fijos, elegidos mirando las fotos (paso 5 del EDA). No se usan para sacar fotos:
+# Umbrales fijos, elegidos mirando las fotos (paso 3 de 02_eda). No se usan para sacar fotos:
 # marcan condiciones dificiles para despues medir el rendimiento en cada una.
 ESCALA_COMUN = (960, 540)
 NITIDEZ_BAJA = 500    # varianza del Laplaciano a ESCALA_COMUN: debajo, el yugo se ve blando o con bruma
-CONTRALUZ = 5         # % de pixeles casi negros (< 5 de 255)
+ZONAS_OSCURAS = 5     # % de pixeles casi negros (< 5 de 255)
 DESTELLO = 2          # % de pixeles casi blancos (> 250 de 255)
 
 
@@ -72,6 +72,35 @@ def marcar_calidad(a):
     if "nitidez_comun" not in a:
         a["nitidez_comun"] = nitidez_comun(a)
     a["nitidez_baja"] = a["nitidez_comun"] < NITIDEZ_BAJA
-    a["contraluz"] = a["pct_negro"] > CONTRALUZ
+    a["zonas_oscuras"] = a["pct_negro"] > ZONAS_OSCURAS
     a["destello"] = a["pct_quemado"] > DESTELLO
     return a
+
+
+def _yugo_y_fondo(f):
+    gris = cv2.imread(f.ruta, cv2.IMREAD_GRAYSCALE)
+    H, W = gris.shape
+    x1, x2, y1, y2 = int((f.cx - f.w / 2) * W), int((f.cx + f.w / 2) * W), int((f.cy - f.h / 2) * H), int((f.cy + f.h / 2) * H)
+    w, h = x2 - x1, y2 - y1
+    X1, Y1 = max(0, x1 - w), max(0, y1 - h)
+    region = gris[Y1:y2 + h, X1:x2 + w]
+    aro = np.ones(region.shape, bool)
+    aro[y1 - Y1:y2 - Y1, x1 - X1:x2 - X1] = False
+    centro = gris[y1 + int(0.2 * h):y2 - int(0.2 * h), x1 + int(0.2 * w):x2 - int(0.2 * w)]
+    return np.median(gris[y1:y2, x1:x2]), np.median(region[aro]), centro.std()
+
+
+def medir_yugo(fotos, por_toma=8, hilos=8):
+    """Brillo del yugo contra su fondo y textura adentro de la caja, una fila por toma.
+
+    fotos necesita las columnas de la caja (cx, cy, w, h). Una silueta da un yugo mucho mas oscuro
+    que el fondo o una caja casi sin textura. La pintura oscura tambien baja el brillo, asi que
+    estas medidas ayudan a marcar el contraluz pero no lo deciden solas.
+    """
+    muestra = pd.concat([g.sort_values("fase").iloc[np.unique(np.linspace(0, len(g) - 1, por_toma).astype(int))]
+                         for _, g in fotos.groupby("toma_id")])
+    with ThreadPoolExecutor(hilos) as ex:
+        medidas = np.array(list(ex.map(_yugo_y_fondo, muestra.itertuples())))
+    muestra = muestra.assign(yugo=medidas[:, 0], fondo=medidas[:, 1], textura=medidas[:, 2])
+    muestra["yugo_sobre_fondo"] = muestra["yugo"] / muestra["fondo"].clip(lower=1)
+    return muestra.groupby("toma_id")[["yugo", "fondo", "yugo_sobre_fondo", "textura"]].median()

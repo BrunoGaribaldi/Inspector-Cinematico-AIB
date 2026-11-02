@@ -11,6 +11,7 @@ FRANJAS = {"manana", "mediodia", "tarde"}
 YACIMIENTOS = {"canadon-amarillo", "canadon-leon", "estacion-fernandez-oro"}
 RESOLUCIONES = {(3840, 2160), (1920, 1080)}
 POZO_ILUMINACION = "CAm-24"
+ORIGENES_CAJA = {"humana", "revisada", "propagada"}
 
 # columnas que tienen que estar completas en todas las filas del alcance
 COMPLETAS = [
@@ -36,6 +37,14 @@ def cargar_manifiesto():
     d["fecha_hora"] = pd.to_datetime(d["fecha_hora"], errors="coerce")
     d["ruta"] = d["imagen"].str.replace(config.PREFIJO_ORIGINAL, str(config.DATOS) + "/", regex=False)
     return d
+
+
+def cargar_cajas():
+    """Una fila por caja anotada: centro y tamano como fraccion de la foto, y de donde salio la caja."""
+    huella = hashlib.sha256(config.CAJAS.read_bytes()).hexdigest()
+    if huella != config.CAJAS_SHA256:
+        raise ValueError("Las cajas cambiaron: la huella no coincide con la de config.py")
+    return pd.read_csv(config.CAJAS)
 
 
 def validar(d):
@@ -112,7 +121,7 @@ CORRECCIONES_VISTA = {"diagnali": "diagonali"}
 
 
 # "contraluz (negro)" no es un color: es una condicion de luz de algunas tomas. Con luz normal
-# el yugo de esos 5 pozos se ve oxido (paso 2 del EDA, 29/10/2026).
+# el yugo de esos 5 pozos se ve oxido (paso 2 de 01_anotacion, 29/10/2026).
 CORRECCIONES_PINTURA = {"P03": "óxido", "P04": "óxido", "P19": "óxido", "P26": "óxido", "P27": "óxido"}
 
 
@@ -123,17 +132,35 @@ def corregir_pintura(d):
     return d
 
 
+# Diseno del yugo segun lo que se ve en los recortes de cada toma (paso 1 de 02_eda). Coincide con la zona.
+TIPO_YUGO = {"A": "lazos", "C": "lazos", "E": "lazos", "P": "bloque"}
+
+# Tomas donde el yugo se ve como una silueta oscura, sin el color de la pieza. Marcadas mirando un recorte
+# de cada una de las 86 tomas, con ayuda de las medidas de calidad.medir_yugo (paso 4 de 02_eda).
+TOMAS_CONTRALUZ = {
+    "P02_20261007_105503_laterald_c1", "P03_20261006_152542_laterali_c1", "P03_20261006_193142_laterali_c1",
+    "P04_20261006_101910_laterald_c1", "P05_20261006_102414_laterald_c1", "P06_20261006_102725_laterald_c1",
+    "P07_20261006_103335_laterali_c1", "P08_20261006_103151_laterald_c1", "P10_20261006_184833_laterald_c2",
+    "P11_20261006_184358_laterali_c2", "P12_20261006_125440_laterali_c1", "P12_20261006_183942_laterali_c1",
+    "P13_20261006_192223_laterald_c1", "P15_20261006_183602_laterali_c1", "P19_20261008_100854_laterali_c1",
+    "P19_20261009_174334_laterali_c1",
+}
+
+
 def corregir_manifiesto(d):
-    """Correcciones de etiquetas. El archivo congelado no se modifica."""
+    """Correcciones de etiquetas y columnas derivadas. El archivo congelado no se modifica."""
     d = corregir_pintura(d)
     d["vista"] = d["vista"].replace(CORRECCIONES_VISTA)
+    d["resolucion"] = d["ancho"].map({3840: "4K", 1920: "1080p"})
+    d["tipo_yugo"] = d["pozo"].str[0].map(TIPO_YUGO)
+    d["contraluz_toma"] = d["toma_id"].isin(TOMAS_CONTRALUZ)
     return d
 
 
 def limpiar_alcance(d, a):
     """Saca las fotos que no son laterales y corrige el lado de las tomas invertidas.
 
-    Decisiones del 29/10/2026, tomadas a partir del paso 2 del EDA.
+    Decisiones del 29/10/2026, tomadas a partir del paso 2 de 01_anotacion.
     """
     a = orientacion(d, a)
     pasos = [("alcance", a)]
@@ -152,6 +179,7 @@ def perfil_pozos(a):
     """Una fila por pozo con lo que se usa para describirlo y para repartirlo en el split."""
     return a.groupby("pozo").agg(
         yacimiento=("yacimiento", "first"),
+        tipo_yugo=("tipo_yugo", "first"),
         pintura=("pintura_color", "first"),
         fotos=("imagen", "size"),
         videos=("video_id", "nunique"),
@@ -168,10 +196,13 @@ def por_toma(a):
     return a.groupby("toma_id").agg(
         pozo=("pozo", "first"),
         yacimiento=("yacimiento", "first"),
+        tipo_yugo=("tipo_yugo", "first"),
         pintura=("pintura_color", "first"),
         franja=("franja", "first"),
         cielo=("condicion_cielo", "first"),
-        resolucion=("ancho", lambda s: "4K" if s.iloc[0] == 3840 else "1080p"),
+        resolucion=("resolucion", "first"),
+        contraluz=("contraluz_toma", "first"),
+        fecha=("fecha_hora", lambda s: s.iloc[0].date()),
         fotos=("imagen", "size"),
         lluvia_mm=("lluvia_mm", "max"),
         humedad_pct=("humedad_pct", "mean"),

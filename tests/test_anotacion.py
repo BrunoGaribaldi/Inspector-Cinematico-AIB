@@ -1,47 +1,45 @@
-import json
-
 import pandas as pd
 import pytest
 
-from src import anotacion, datos, split
+from src import anotacion, datos
 
 
 @pytest.fixture(scope="module")
-def lista():
+def alcance():
     d = datos.corregir_manifiesto(datos.cargar_manifiesto())
     a, _ = datos.filtrar_alcance(d)
     a, _ = datos.limpiar_alcance(d, a)
-    asignacion, _ = split.generar(a, datos.perfil_pozos(a), candidatos=30)
-    return anotacion.armar_lista(a, asignacion)
+    return a
 
 
-def test_todas_las_fotos_una_vez(lista):
-    assert len(lista) == 3932 and lista["imagen"].is_unique
-    assert lista.groupby("conjunto")["orden"].apply(lambda s: s.is_unique).all()
+def test_semillas_repartidas_con_la_primera_y_la_ultima(alcance):
+    for _, g in alcance.groupby("toma_id"):
+        s = anotacion.elegir_semillas(g)
+        assert s["fase"].min() == g["fase"].min() and s["fase"].max() == g["fase"].max()
+        assert len(s) >= min(len(g), anotacion.SEMILLAS_MINIMAS)
 
 
-def test_preanotadas_son_las_que_tienen_caja_del_modelo_viejo(lista):
-    assert (lista["preanotada"] == lista["yolo_conf"].notna()).all()
-    assert lista.groupby("conjunto")["preanotada"].any().all()
+def test_cantidad_de_semillas():
+    g = pd.DataFrame({"fase": [i / 79 for i in range(80)]})
+    assert len(anotacion.elegir_semillas(g.head(40))) == 10
+    assert len(anotacion.elegir_semillas(g)) == round(80 / anotacion.FOTOS_POR_SEMILLA)
 
 
-def test_cortar_la_lista_deja_pozos_parejos(lista):
-    val = lista[lista["conjunto"] == "val"].sort_values("orden")
-    tam = val.head(200).groupby("pozo").size()
-    assert tam.max() - tam.min() <= 1
-
-
-def test_cajas_dentro_de_la_foto(lista):
-    tareas = [anotacion.tarea(r) for _, r in lista[lista["preanotada"]].iterrows()]
+def test_cajas_sugeridas_dentro_de_la_foto(alcance):
+    tareas = [anotacion.tarea(r) for _, r in alcance[alcance["yolo_conf"].notna()].iterrows()]
     v = pd.DataFrame([t["predictions"][0]["result"][0]["value"] for t in tareas])
     assert (v["x"] >= 0).all() and (v["y"] >= 0).all()
     assert ((v["x"] + v["width"]) <= 100.01).all() and ((v["y"] + v["height"]) <= 100.01).all()
 
 
-def test_un_archivo_por_conjunto(lista, tmp_path):
-    archivos = anotacion.exportar(lista, tmp_path)
-    assert set(archivos) == set(anotacion.CONJUNTOS)
-    tareas = {c: json.loads((tmp_path / archivos[c][0]).read_text(encoding="utf-8")) for c in archivos}
-    assert sum(len(t) for t in tareas.values()) == len(lista)
-    for c, g in lista.groupby("conjunto"):
-        assert sum("predictions" in t for t in tareas[c]) == g["preanotada"].sum()
+def test_sin_caja_del_modelo_viejo_no_hay_sugerencia(alcance):
+    r = alcance[alcance["yolo_conf"].isna()].iloc[0]
+    assert "predictions" not in anotacion.tarea(r)
+
+
+def test_vuelos_de_cam24_existen():
+    d = datos.cargar_manifiesto()
+    tomas = d[d["pozo"] == datos.POZO_ILUMINACION]["toma_id"]
+    for par in anotacion.VUELOS_CAM24.values():
+        for inicio in par:
+            assert tomas.str.contains(inicio).any()
