@@ -17,7 +17,8 @@ DATOS = Path(os.environ.get("AIB_DATOS", RAIZ.parent / "dataset"))
 
 FIGURAS = RAIZ / "docs" / "img" / "eda"
 FIGURAS_ANOTACION = RAIZ / "docs" / "img" / "anotacion"
+FIGURAS_EVALUACION = RAIZ / "docs" / "img" / "evaluacion"
 PROCESADOS = RAIZ / "data" / "processed"
 
 CAJAS = PROCESADOS / "cajas.csv"
-CAJAS_SHA256 = "05c483e0acfd9d1736f90972d6b27dd0281f6d5150a53cf8ac8fb70d7ad36acc"
+CAJAS_SHA256 = "e94b31a2d3650d46fce6a9ab774af7873b0041cac57b3d9860d763317ca08e46"
