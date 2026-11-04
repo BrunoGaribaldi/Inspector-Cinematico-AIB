@@ -7,3 +7,6 @@ torchvision==0.27.0
 opencv-python==4.13.0.92
 numpy==2.4.6
 pandas==3.1.0
+# Opcional, solo para exportar el modelo a TensorRT y medir su velocidad (parte 4 de 04_evaluacion). Pesa unos 2 GB.
+# Va fijada la 10.16: la 11 sacó la opción de fp16 que usa esta versión de Ultralytics.
+# pip install tensorrt-cu13==10.16.1.11 onnx onnxslim onnxruntime-gpu --extra-index-url https://pypi.nvidia.com

@@ -33,13 +33,24 @@ htmlcov/
 Thumbs.db
 desktop.ini
 
-# Datos y modelos: no se suben, se regeneran o se consiguen aparte (ver README)
+# Las fotos y los modelos no se suben. Las tablas de datos si: el manifiesto, las cajas, el split y las plantillas
 data/raw/*
 !data/raw/.gitkeep
+!data/raw/manifiesto.csv
 data/processed/*
 !data/processed/.gitkeep
-models/*
+!data/processed/cajas.csv
+!data/processed/split.csv
+!data/processed/plantillas.csv
+# De los modelos se suben solo los pesos elegidos de cada corrida (best.pt) y sus métricas por época (results.csv)
+models/**
+!models/**/
 !models/.gitkeep
+!models/corridas/*/weights/best.pt
+!models/corridas/*/results.csv
+# y lo que leen los cuadernos: las predicciones y los puntajes del ajuste de OpenCV
+!models/predicciones/*.csv
+!models/ajuste_plantillas/*.csv.gz
 
 # Variables de entorno y credenciales: nunca se suben
 .env
