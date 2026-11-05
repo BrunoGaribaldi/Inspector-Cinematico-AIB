@@ -42,6 +42,7 @@ data/processed/*
 !data/processed/cajas.csv
 !data/processed/split.csv
 !data/processed/plantillas.csv
+!data/processed/plantillas_cam24.csv
 # De los modelos se suben solo los pesos elegidos de cada corrida (best.pt) y sus métricas por época (results.csv)
 models/**
 !models/**/

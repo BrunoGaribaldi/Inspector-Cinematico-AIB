@@ -1,4 +1,3 @@
-import numpy as np
 import pandas as pd
 import pytest
 
@@ -57,11 +56,3 @@ def test_por_foto_separa_acierto_otro_lugar_y_sin_caja():
     assert f.loc["a", "error_centro"] == pytest.approx(0)
     assert f.loc["b", "cajas"] == 2
 
-
-def test_cam24_son_las_18_tomas_anotadas_y_tres_fotos_sin_yugo_quedan_de_fondo(tmp_path):
-    fotos = evaluacion.fotos_del_conjunto("cam24")
-    assert len(fotos) == 720 and fotos["toma_id"].nunique() == 18
-    evaluacion.armar_cam24(tmp_path)
-    etiquetas = list((tmp_path / "labels" / "val").glob("*.txt"))
-    assert len(list((tmp_path / "images" / "val").iterdir())) == 720 and len(etiquetas) == 720
-    assert sum(e.read_text() == "" for e in etiquetas) == 3

@@ -3,12 +3,14 @@
     python -m src.notebooks.plantillas elegir
     python -m src.notebooks.plantillas buscar --conjunto val
     python -m src.notebooks.plantillas predecir --conjunto test
+    python -m src.notebooks.plantillas mismo-equipo
 
 elegir guarda en data/processed/plantillas.csv una plantilla por toma de train. buscar es para el ajuste: en cada foto
 guarda el mejor puntaje de cada plantilla en cada escala, variante y margen, y despues cualquier combinacion se arma
 sin volver a buscar. predecir corre la configuracion CONGELADA (o la que se pase con --variante, --margen, --escalas y
 --por-pozo) y guarda la mejor caja de cada foto en models/predicciones/, con las mismas columnas que las predicciones
-de YOLO. Las decisiones estan explicadas en 05_opencv.ipynb.
+de YOLO. mismo-equipo es la prueba con plantillas de CAm-24 buscadas en las demas fotos de CAm-24. Las decisiones
+estan explicadas en 05_opencv.ipynb.
 """
 import argparse
 import multiprocessing
@@ -23,6 +25,9 @@ from src.notebooks import config, datos, evaluacion
 
 PLANTILLAS = config.PROCESADOS / "plantillas.csv"
 AJUSTE = config.RAIZ / "models" / "ajuste_plantillas"
+# Prueba con plantillas del mismo equipo (05_opencv.ipynb, parte 3): una por toma de CAm-24 y sus puntajes
+PLANTILLAS_CAM24 = config.PROCESADOS / "plantillas_cam24.csv"
+MISMO_EQUIPO = AJUSTE / "puntajes_mismo_equipo.csv.gz"
 ANCHO_TRABAJO = 1920  # las fotos se achican a este ancho antes de buscar, sea cual sea su resolucion
 VARIANTES = ["color", "gris", "clahe", "sobel"]
 ESCALAS = (0.72, 0.85, 1.0, 1.18, 1.39)  # tamano de la plantilla relativo al suyo: cada paso es un 18 % mas
@@ -74,12 +79,12 @@ def _gris(arr):
     return arr if arr.ndim == 2 else cv2.cvtColor(arr, cv2.COLOR_BGR2GRAY)
 
 
-def candidatas():
-    """Las cajas hechas a mano en fotos de train que entran enteras en la foto aun con el margen mas grande.
+def candidatas(conjunto="train"):
+    """Las cajas hechas a mano en fotos de `conjunto` que entran enteras en la foto aun con el margen mas grande.
 
     En las fotos con dos yugos (un equipo detras de otro) queda el mas grande, el del equipo de adelante.
     """
-    fotos = evaluacion.fotos_del_conjunto("train")
+    fotos = evaluacion.fotos_del_conjunto(conjunto)
     cajas = datos.cargar_cajas()
     c = fotos.merge(cajas[cajas["origen"] == "humana"], on="imagen")
     c = c.sort_values("w", ascending=False, kind="stable").drop_duplicates("imagen")
@@ -108,9 +113,9 @@ def ordenar_tomas(g):
     return pd.Series(range(1, len(elegidas) + 1), index=[e.Index for e in elegidas])
 
 
-def elegir_plantillas(hilos=8):
-    """Una plantilla por toma de train: la caja hecha a mano mas nitida de la toma."""
-    c = candidatas().copy()
+def elegir_plantillas(conjunto="train", hilos=8):
+    """Una plantilla por toma de `conjunto`: la caja hecha a mano mas nitida de la toma."""
+    c = candidatas(conjunto).copy()
     with ThreadPoolExecutor(hilos) as ex:
         c["nitidez"] = list(ex.map(_nitidez, c.itertuples()))
     p = c.sort_values("nitidez", ascending=False, kind="stable").drop_duplicates("toma_id").sort_values("toma_id")
@@ -283,9 +288,24 @@ def _agregar(archivo, filas, columnas):
     pd.DataFrame(filas, columns=columnas).round(6).to_csv(archivo, mode="a", header=not archivo.exists(), index=False)
 
 
+def buscar_mismo_equipo(procesos=8):
+    """Una plantilla por toma de CAm-24, y cada foto de CAm-24 buscada con las plantillas de su mismo lado, con la
+    configuracion CONGELADA. Guarda la lista de plantillas y el mejor lugar de cada plantilla y escala en cada foto."""
+    p = elegir_plantillas("cam24")
+    p.round(6).to_csv(PLANTILLAS_CAM24, index=False)
+    fotos = evaluacion.fotos_del_conjunto("cam24")
+    MISMO_EQUIPO.unlink(missing_ok=True)
+    for vista, g in p.groupby("vista"):
+        recortes = cargar_plantillas(g, [CONGELADA["variante"]], JUEGOS_DE_ESCALAS[CONGELADA["escalas"]], [CONGELADA["margen"]])
+        imagenes = fotos.loc[fotos["vista"] == vista, "imagen"].tolist()
+        print(f"{vista}: {len(g)} plantillas, {len(recortes)} recortes, {len(imagenes)} fotos", flush=True)
+        for filas, _ in buscar_en_fotos(imagenes, recortes, procesos):
+            _agregar(MISMO_EQUIPO, filas, COLUMNAS)
+
+
 def main():
     parser = argparse.ArgumentParser(description="Detector de yugo por busqueda de plantillas.")
-    parser.add_argument("accion", choices=["elegir", "buscar", "predecir"])
+    parser.add_argument("accion", choices=["elegir", "buscar", "predecir", "mismo-equipo"])
     parser.add_argument("--conjunto", choices=evaluacion.CONJUNTOS)
     parser.add_argument("--variante", choices=VARIANTES)
     parser.add_argument("--margen", type=float, choices=MARGENES)
@@ -301,6 +321,9 @@ def main():
         p = elegir_plantillas()
         p.round(6).to_csv(PLANTILLAS, index=False)
         print(f"{len(p)} plantillas de {p['pozo'].nunique()} pozos en {PLANTILLAS}")
+        return
+    if args.accion == "mismo-equipo":
+        buscar_mismo_equipo(args.procesos)
         return
 
     plantillas = pd.read_csv(PLANTILLAS)

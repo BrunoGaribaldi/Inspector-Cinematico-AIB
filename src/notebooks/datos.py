@@ -3,28 +3,8 @@ import pandas as pd
 
 from src.notebooks import config
 
-VISTAS = {"laterali", "laterald", "frontal", "diagonali", "diagonald", "diagonali2", "diagonald2"}
 VISTAS_LATERALES = {"laterali", "laterald"}
-FRANJAS = {"manana", "mediodia", "tarde"}
-YACIMIENTOS = {"canadon-amarillo", "canadon-leon", "estacion-fernandez-oro"}
-RESOLUCIONES = {(3840, 2160), (1920, 1080)}
 POZO_ILUMINACION = "CAm-24"
-ORIGENES_CAJA = {"humana", "revisada", "propagada"}
-
-# columnas que tienen que estar completas en todas las filas del alcance
-COMPLETAS = [
-    "imagen", "video", "toma_id", "video_id", "vista", "ciclo", "t_video_s", "fase", "phash",
-    "yacimiento", "pozo", "franja", "fecha_hora", "lat", "lon",
-    "ancho", "alto", "brillo", "contraste", "nitidez", "saturacion",
-    "temp_c", "humedad_pct", "viento_ms", "nubosidad_pct", "condicion_cielo", "pintura_color",
-]
-ETIQUETAS = ["caja_x", "caja_y", "caja_w", "caja_h"]
-
-RANGOS = {
-    "fase": (0, 1), "brillo": (0, 255), "p1": (0, 255), "p99": (0, 255),
-    "pct_quemado": (0, 100), "pct_negro": (0, 100), "humedad_pct": (0, 100),
-    "nubosidad_pct": (0, 100), "yolo_conf": (0, 1), "lat": (-55, -21), "lon": (-74, -53),
-}
 
 
 def cargar_manifiesto():
@@ -37,35 +17,6 @@ def cargar_manifiesto():
 def cargar_cajas():
     """Una fila por caja anotada: centro y tamano como fraccion de la foto, y de donde salio la caja."""
     return pd.read_csv(config.CAJAS)
-
-
-def validar(d):
-    """Devuelve una fila por regla que no se cumple, con cuantas filas la rompen y un ejemplo."""
-    problemas = []
-
-    def regla(nombre, malas):
-        if malas.any():
-            problemas.append({"regla": nombre, "filas": int(malas.sum()),
-                              "ejemplo": d.loc[malas, "imagen"].iloc[0].rsplit("/", 1)[-1]})
-
-    regla("imagen repetida", d["imagen"].duplicated(keep=False))
-    regla("vista desconocida", ~d["vista"].isin(VISTAS))
-    regla("franja desconocida", ~d["franja"].isin(FRANJAS))
-    regla("yacimiento desconocido", ~d["yacimiento"].isin(YACIMIENTOS))
-    regla("resolucion inesperada", ~pd.Series(list(zip(d["ancho"], d["alto"])), index=d.index).isin(RESOLUCIONES))
-    regla("fecha_hora no se entiende", d["fecha_hora"].isna())
-    for c in COMPLETAS:
-        regla(f"falta {c}", d[c].isna())
-    for c, (lo, hi) in RANGOS.items():
-        regla(f"{c} fuera de [{lo}, {hi}]", d[c].notna() & ~d[c].between(lo, hi))
-    regla("ya tiene etiqueta (se esperaba vacia)", d[ETIQUETAS].notna().any(axis=1))
-
-    # cada nivel de identidad tiene que colgar de uno solo del nivel de arriba
-    for hijo, padre in [("pozo", "yacimiento"), ("video_id", "pozo"), ("toma_id", "video_id"), ("toma_id", "vista")]:
-        varios = d.groupby(hijo)[padre].nunique()
-        regla(f"{hijo} con mas de un {padre}", d[hijo].isin(varios[varios > 1].index))
-
-    return pd.DataFrame(problemas, columns=["regla", "filas", "ejemplo"])
 
 
 def filtrar_alcance(d):

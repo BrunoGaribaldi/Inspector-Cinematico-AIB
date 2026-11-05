@@ -2,14 +2,6 @@ import numpy as np
 
 ETIQUETA = "rod_head"
 
-CONFIG_LABEL_STUDIO = f"""<View>
-  <Image name="image" value="$image" zoom="true" zoomControl="true"/>
-  <RectangleLabels name="label" toName="image">
-    <Label value="{ETIQUETA}" background="#e34948"/>
-  </RectangleLabels>
-</View>
-"""
-
 SEMILLAS_MINIMAS = 10
 FOTOS_POR_SEMILLA = 4.5
 
@@ -33,28 +25,3 @@ def elegir_semillas(g):
     n = min(len(g), max(SEMILLAS_MINIMAS, round(len(g) / FOTOS_POR_SEMILLA)))
     return g.iloc[np.unique(np.round(np.linspace(0, len(g) - 1, n)).astype(int))]
 
-
-def _ruta_label_studio(imagen):
-    relativa = imagen.split("/capturas/", 1)[1]
-    return f"/data/local-files/?d=capturas/{relativa}"
-
-
-def tarea(r):
-    """Tarea de Label Studio para una foto, con la caja del modelo viejo como sugerencia si la hay."""
-    t = {"data": {"image": _ruta_label_studio(r["imagen"]), "pozo": r["pozo"], "toma": r["toma_id"]}}
-    if r["yolo_conf"] == r["yolo_conf"]:
-        W, H = float(r["ancho"]), float(r["alto"])
-        t["predictions"] = [{
-            "model_version": "yolov26x_produccion",
-            "score": float(r["yolo_conf"]),
-            "result": [{
-                "from_name": "label", "to_name": "image", "type": "rectanglelabels",
-                "original_width": int(W), "original_height": int(H),
-                # el manifiesto guarda el centro de la caja; Label Studio quiere la esquina, en %
-                "value": {"x": max(0.0, 100 * (r["yolo_x"] - r["yolo_w"] / 2) / W),
-                          "y": max(0.0, 100 * (r["yolo_y"] - r["yolo_h"] / 2) / H),
-                          "width": 100 * r["yolo_w"] / W, "height": 100 * r["yolo_h"] / H,
-                          "rotation": 0, "rectanglelabels": [ETIQUETA]},
-            }],
-        }]
-    return t
