@@ -3,25 +3,15 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Nombre del Proyecto</title>
-  <meta name="description" content="Una línea describiendo el proyecto para buscadores y redes sociales.">
+  <title>Detector de yugo de AIB</title>
+  <meta name="description" content="Un detector YOLO que encuentra el yugo de los aparatos de bombeo en video de dron, comparado contra una búsqueda por plantilla con OpenCV.">
   <link rel="stylesheet" href="assets/style.css">
 </head>
 <body>
 
-  <!--
-    GUÍA RÁPIDA (borrar este comentario antes de publicar):
-    - Reemplazá todo el texto entre [corchetes].
-    - Las imágenes van en docs/img/ — reemplazá los src de ejemplo por los tuyos.
-    - Esta página no tiene build step: es HTML/CSS plano, lista para GitHub Pages
-      (Settings → Pages → Source: branch "main", carpeta "/docs").
-    - No hace falta JavaScript para que funcione. Si necesitás algo interactivo,
-      documentalo aparte en el README en vez de agregarlo acá (ver AGENTS.md).
-  -->
-
   <nav>
     <div class="container">
-      <span class="brand">[Nombre del Proyecto]</span>
+      <span class="brand">Detector de yugo de AIB</span>
       <ul>
         <li><a href="#sobre">Sobre</a></li>
         <li><a href="#demo">Demo</a></li>
@@ -33,17 +23,17 @@
 
   <header class="hero">
     <div class="container">
-      <h1>[Nombre del Proyecto]</h1>
-      <p class="tagline">[Una frase de una línea: qué hace el proyecto y para quién]</p>
+      <h1>Detector de yugo de AIB</h1>
+      <p class="tagline">Un detector YOLO que encuentra el yugo de los aparatos de bombeo en video de dron, para medir su movimiento sin ir al pozo.</p>
 
       <div class="badges">
-        <img src="https://img.shields.io/badge/python-3.11-blue.svg" alt="Python 3.11">
+        <img src="https://img.shields.io/badge/python-3.12-blue.svg" alt="Python 3.12">
         <img src="https://img.shields.io/badge/License-MIT-yellow.svg" alt="MIT License">
       </div>
 
       <div class="cta-row">
-        <a class="btn btn-primary" href="https://github.com/TU-USUARIO/TU-REPOSITORIO">Ver repositorio</a>
-        <a class="btn btn-secondary" href="https://github.com/TU-USUARIO/TU-REPOSITORIO#readme">Leer el README</a>
+        <a class="btn btn-primary" href="https://github.com/BrunoGaribaldi/proyecto-final-ia">Ver repositorio</a>
+        <a class="btn btn-secondary" href="https://github.com/BrunoGaribaldi/proyecto-final-ia#readme">Leer el README</a>
       </div>
     </div>
   </header>
@@ -51,9 +41,9 @@
   <section id="demo">
     <div class="container">
       <h2>Demo</h2>
-      <p>[Una o dos líneas de contexto sobre lo que se ve en la demo/captura.]</p>
+      <p>Cuatro pozos que el modelo nunca vio. Arriba, el yugo: en verde la caja anotada a mano y en azul la de YOLO. Abajo, dónde puso su caja el detector clásico con OpenCV en esas mismas fotos.</p>
       <div class="demo-media">
-        <img src="img/demo.gif" alt="Demo del proyecto funcionando">
+        <img src="img/comparacion/galeria.jpg" alt="El yugo encontrado por YOLO y la caja equivocada de OpenCV en cuatro pozos de test">
       </div>
     </div>
   </section>
@@ -62,17 +52,41 @@
     <div class="container">
       <h2>Sobre el proyecto</h2>
       <p>
-        [Descripción del problema que resuelve el proyecto, el enfoque elegido,
-        y por qué es interesante — 2 a 3 párrafos, igual que la sección "Sobre el
-        proyecto" del README, pero en un tono más de portfolio que técnico.]
+        Un AIB (aparato individual de bombeo) saca petróleo de un pozo con un movimiento de sube y baja.
+        El <strong>yugo</strong> es la pieza que aprieta la varilla contra el cable del balancín y sube y baja con ella.
+        Si se encuentra el yugo en cada cuadro de un video de dron, se puede medir la carrera y los golpes por minuto
+        del equipo sin ir al pozo.
       </p>
+      <p>
+        El detector que tenía la empresa solo andaba en el yacimiento, el color y el encuadre con que se entrenó.
+        Filmamos con drones 43 pozos de tres yacimientos, a distintas horas y con distinto clima, anotamos 4.352 fotos
+        laterales y entrenamos un YOLO nuevo. Para saber si hacía falta una red neuronal, lo comparamos con un
+        detector sin aprendizaje: una búsqueda por plantilla con OpenCV, ajustada con los mismos datos.
+      </p>
+      <p>
+        Todo se mide en pozos que ninguno de los dos vio: el split se corta por pozo, y un pozo filmado en 9 vuelos
+        con climas distintos queda aparte para ver si el modelo aguanta la lluvia y los cambios de luz.
+      </p>
+
+      <h3>Cómo se hizo</h3>
+      <ol>
+        <li><strong>Anotación:</strong> una guía de qué es un yugo, cajas dibujadas a mano en cada toma y propagadas con OpenCV al resto.</li>
+        <li><strong>EDA y split:</strong> 78 fotos mal etiquetadas, dos diseños de yugo, un objeto chico (2 % del ancho de la foto) y condiciones mezcladas. Split por pozo: 26 para train, 8 para validación y 9 para test.</li>
+        <li><strong>Entrenamiento:</strong> <code>yolo26m</code> con <code>imgsz</code> 1536 en una RTX 3090. El umbral de 0,75 se eligió en validación con F0,5.</li>
+        <li><strong>Baseline sin IA:</strong> 43 recortes de yugos de train buscados con <code>cv2.matchTemplate</code>, con sus perillas ajustadas en validación.</li>
+        <li><strong>Comparación:</strong> las mismas fotos, las mismas cajas y el mismo código para los dos, con una regla fijada antes de mirar test.</li>
+      </ol>
 
       <h3>Construido con</h3>
       <div class="pills">
-        <span class="pill">Python</span>
+        <span class="pill">Python 3.12</span>
+        <span class="pill">Ultralytics YOLO</span>
+        <span class="pill">PyTorch</span>
+        <span class="pill">OpenCV</span>
         <span class="pill">pandas</span>
-        <span class="pill">scikit-learn</span>
-        <span class="pill">[otra librería]</span>
+        <span class="pill">matplotlib</span>
+        <span class="pill">Label Studio</span>
+        <span class="pill">uv</span>
       </div>
     </div>
   </section>
@@ -80,25 +94,50 @@
   <section id="resultados">
     <div class="container">
       <h2>Resultados</h2>
+      <p>En los 9 pozos de test, con el umbral que cada detector eligió en validación.</p>
 
       <div class="stats">
         <div class="stat-card">
-          <div class="value">[0.00]</div>
-          <div class="label">[Métrica 1]</div>
+          <div class="value">93,5 %</div>
+          <div class="label">fotos de test donde YOLO encuentra el yugo</div>
         </div>
         <div class="stat-card">
-          <div class="value">[0.00]</div>
-          <div class="label">[Métrica 2]</div>
+          <div class="value">17,6 %</div>
+          <div class="label">fotos de test donde lo encuentra OpenCV</div>
         </div>
         <div class="stat-card">
-          <div class="value">[0.00]</div>
-          <div class="label">[Métrica 3]</div>
+          <div class="value">1</div>
+          <div class="label">falso positivo de YOLO en 1.160 fotos (OpenCV: 119)</div>
+        </div>
+        <div class="stat-card">
+          <div class="value">14,5 ms</div>
+          <div class="label">por cuadro 4K en GPU con TensorRT</div>
         </div>
       </div>
 
+      <p>
+        <strong>Hacía falta aprendizaje.</strong> La búsqueda por plantilla compara píxeles, y de un pozo a otro cambian
+        el diseño del yugo, la pintura, la luz y el fondo. YOLO anda parejo en todos esos grupos.
+      </p>
       <div class="demo-media">
-        <img src="img/resultados.png" alt="Gráfico de resultados">
+        <img src="img/comparacion/por_grupo.png" alt="Acierto por grupo en test de YOLO y de OpenCV">
       </div>
+
+      <h3>El mismo pozo con 9 climas</h3>
+      <p>
+        En CAm-24, un pozo que no está en el split, YOLO encuentra el yugo en el 92,3 % de las fotos,
+        entre 87,5 y 97,5 % según el vuelo, sin seguir a la lluvia ni a la luz. OpenCV, en el 3,1 %.
+      </p>
+      <div class="demo-media">
+        <img src="img/evaluacion/cam24_vuelos.jpg" alt="Una foto de cada uno de los 9 vuelos de CAm-24">
+      </div>
+
+      <h3>Dónde falla</h3>
+      <p>
+        En E05, el único yugo amarillo y filmado desde arriba, YOLO da 0 %: es una variante que no vio al entrenar.
+        Sin E05 el acierto en test es del 96,9 %. Los otros yugos que pierde los ve, pero con una confianza menor
+        al umbral, y en video se pueden completar con los cuadros vecinos.
+      </p>
     </div>
   </section>
 
@@ -107,10 +146,15 @@
       <h2>Autores</h2>
       <div class="authors">
         <div class="author-card">
-          <div class="name">[Nombre Apellido]</div>
+          <div class="name">Bruno Garibaldi</div>
           <div class="links">
-            <a href="https://github.com/usuario">GitHub</a>
-            <a href="https://linkedin.com/in/usuario">LinkedIn</a>
+            <a href="https://github.com/BrunoGaribaldi">GitHub</a>
+          </div>
+        </div>
+        <div class="author-card">
+          <div class="name">Bautista Macedo</div>
+          <div class="links">
+            <a href="https://github.com/bautimacedo">GitHub</a>
           </div>
         </div>
       </div>
@@ -120,8 +164,8 @@
   <footer>
     <div class="container">
       <p>
-        Trabajo final — [Nombre de la materia] · [Institución] · [Año]<br>
-        <a href="https://github.com/TU-USUARIO/TU-REPOSITORIO">Código fuente en GitHub</a>
+        Trabajo final · Inteligencia Artificial · Universidad de la Defensa Nacional, CRUC-IUA · 2026<br>
+        <a href="https://github.com/BrunoGaribaldi/proyecto-final-ia">Código fuente en GitHub</a>
       </p>
     </div>
   </footer>

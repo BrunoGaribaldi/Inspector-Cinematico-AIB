@@ -18,6 +18,7 @@ FIGURAS = RAIZ / "docs" / "img" / "eda"
 FIGURAS_ANOTACION = RAIZ / "docs" / "img" / "anotacion"
 FIGURAS_EVALUACION = RAIZ / "docs" / "img" / "evaluacion"
 FIGURAS_OPENCV = RAIZ / "docs" / "img" / "opencv"
+FIGURAS_COMPARACION = RAIZ / "docs" / "img" / "comparacion"
 PROCESADOS = RAIZ / "data" / "processed"
 
 CAJAS = PROCESADOS / "cajas.csv"

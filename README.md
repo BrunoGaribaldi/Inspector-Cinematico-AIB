@@ -1,35 +1,16 @@
-<!--
-PLANTILLA DE README — TRABAJO FINAL
-
-Cómo usar este archivo:
-1. Reemplazá cada [placeholder entre corchetes] por el contenido real de tu proyecto.
-2. Las líneas que empiezan con "> 📝" son guía para vos: decime qué va en esa sección.
-   Borralas todas antes de entregar — no deben quedar en la versión final.
-3. No borres secciones porque "no tenés nada que poner": si una sección no aplica
-   a tu proyecto, dejala igual y escribí una línea explicando por qué no aplica.
-   Un README con huecos sin explicar se lee como que faltó terminarlo.
-4. Las imágenes van en docs/img/ y se referencian con rutas relativas, ej:
-   ![Demo](docs/img/demo.gif)
--->
-
 <div align="center">
 
-# [Nombre del Proyecto]
+# Detector de yugo de AIB
 
-### [Una frase de una línea que resuma qué hace el proyecto y para quién]
+### Un detector YOLO que encuentra el yugo de los aparatos de bombeo en video de dron, para medir su movimiento sin ir al pozo
 
-[![Python](https://img.shields.io/badge/python-3.11-blue.svg)](https://www.python.org/)
+[![Python](https://img.shields.io/badge/python-3.12-blue.svg)](https://www.python.org/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
-[![Status](https://img.shields.io/badge/status-en%20desarrollo-orange.svg)]()
+[![Status](https://img.shields.io/badge/status-MVP%20terminado-green.svg)]()
 
-[Demo en vivo](https://TU-USUARIO.github.io/TU-REPOSITORIO/) · [Reportar un bug](../../issues) · [Pedir una funcionalidad](../../issues)
+[Demo en vivo](https://brunogaribaldi.github.io/proyecto-final-ia/) · [Reportar un bug](../../issues) · [Pedir una funcionalidad](../../issues)
 
 </div>
-
-> 📝 El banner/logo es opcional. Los badges sí son muy recomendados: dan una idea
-> inmediata del estado del proyecto. En [shields.io](https://shields.io/) podés generar
-> los tuyos (versión de Python, licencia, estado del build, cobertura de tests, etc.).
-> No inventes badges que no sean ciertos (ej. no pongas "tests: passing" si no hay tests).
 
 ---
 
@@ -37,6 +18,7 @@ Cómo usar este archivo:
 
 - [Demo](#-demo)
 - [Sobre el proyecto](#-sobre-el-proyecto)
+  - [Project Charter](#project-charter)
   - [Contexto académico](#contexto-académico)
   - [Construido con](#construido-con)
 - [El dataset](#-el-dataset)
@@ -50,134 +32,165 @@ Cómo usar este archivo:
 - [Licencia](#-licencia)
 - [Agradecimientos y referencias](#-agradecimientos-y-referencias)
 
-> 📝 Si tu README termina quedando corto (todo en una pantalla), podés borrar esta tabla de contenidos.
-> Si es largo (como este), dejala — es lo primero que lee alguien para saber si le interesa seguir.
-
 ---
 
 ## 🎬 Demo
 
-> 📝 Esta sección va **antes** de explicar nada técnico. Quien entra al repo por primera
-> vez tiene que poder ver en 10 segundos qué hace el proyecto, sin leer una palabra.
-> Poné como mínimo una de estas dos cosas (idealmente ambas):
-> - Un GIF o captura del proyecto funcionando.
-> - El link a la demo publicada (ver la sección "Demo / interfaz de presentación"
->   del [README del trabajo final](../README.md)).
->
-> Para grabar un GIF rápido: [ScreenToGif](https://www.screentogif.com/) (Windows),
-> [Kap](https://getkap.co/) (Mac) o `peek` (Linux).
+![YOLO contra OpenCV en fotos de test](docs/img/comparacion/galeria.jpg)
 
-![Demo del proyecto](docs/img/demo.gif)
+Arriba se ve el yugo en cuatro pozos que el modelo nunca vio, en verde la caja que anotamos nosotros y en azul la de YOLO. Abajo está dónde puso la caja OpenCV en esas mismas fotos.
 
-**🔗 Demo en vivo:** https://TU-USUARIO.github.io/TU-REPOSITORIO/
+**🔗 Demo en vivo:** https://brunogaribaldi.github.io/proyecto-final-ia/
 
 ---
 
 ## 📖 Sobre el proyecto
 
-> 📝 2 a 4 párrafos. Respondé, en este orden: ¿qué problema resuelve el proyecto?
-> ¿por qué es un problema que vale la pena resolver (o interesante de explorar)?
-> ¿qué enfoque elegiste? ¿cuál es el resultado principal, en una frase?
-> Escribilo para alguien que no cursó la materia — nada de dar por sentado jerga del curso.
+Un AIB (aparato individual de bombeo) es el equipo que saca petróleo de un pozo con un movimiento de sube y baja. El **yugo** es la pieza que aprieta la varilla pulida contra el cable del balancín, y sube y baja con ella. Si se sigue el yugo cuadro a cuadro en un video, se puede medir la carrera y los golpes por minuto del equipo sin ir al pozo. Para eso hace falta encontrarlo en cada cuadro.
 
-[Descripción del proyecto en 2 a 4 párrafos.]
+La empresa ya tenía un detector YOLO, pero solo andaba bien en el yacimiento, el color y el encuadre con que se entrenó. En Cañadón León fallaba incluso con yugos rojos, porque ahí el yugo tiene otro diseño. Este proyecto arma un dataset nuevo con videos de dron de tres yacimientos, lo anota, entrena un detector nuevo y lo mide en pozos que no vio nunca.
+
+Para saber si de verdad hacía falta una red neuronal, lo comparamos contra un **baseline sin IA**, una búsqueda por plantilla con OpenCV que ajustamos con los mismos datos de validacion.
+
+**En resumen**, YOLO encuentra el yugo en el **93,5 %** de las fotos de pozos nuevos, con **un solo falso positivo** en 1.160 fotos. OpenCV lo encuentra en el **17,6 %**. Así que sí, hacía falta aprendizaje.
+
+### Project Charter
+
+**Problema.** Dado un cuadro de video 4K o 1080p de un dron que filma un AIB de costado, devolver la caja del yugo y su confianza.
+
+**PEAS.**
+
+| | |
+|---|---|
+| Rendimiento (Performance) | Acierto por foto (la caja más confiable cae sobre el yugo, IoU ≥ 0,5), precisión, recall, F0,5, mAP50 y mAP50-95, error del centro, en pozos que el modelo no vio |
+| Entorno (Environment) | Yacimientos de Mendoza, Río Negro y Santa Cruz, a distintas horas y con distinto clima. Equipos de dos diseños de yugo y varias pinturas |
+| Actuadores (Actuators) | La caja del yugo y su confianza, una por cuadro |
+| Sensores (Sensors) | La cámara del dron DJI Matrice 4TD, vista lateral |
+
+**Datos.** Dataset propio, filmado por nosotros con autorización de la operadora (ver [El dataset](#-el-dataset)). Había que cuidar algunos sesgos, las fotos de una misma toma son casi copias, la luz y el clima están mezclados con el yacimiento, y un pozo (CAm-24) tenía muchas más fotos que el resto. Por eso el corte es por pozo y CAm-24 queda aparte.
+
+**Métrica de éxito y baseline.** La métrica principal es el **acierto por foto en test**, al lado del mAP50. El baseline sin IA es una búsqueda por plantilla con `cv2.matchTemplate`. La regla para comparar la fijamos antes de correr test, así no acomodabamos la conclusión a los números.
+
+| Acierto de OpenCV en test | Conclusión |
+|---|---|
+| A 5 puntos o menos del de YOLO | YOLO no se justifica |
+| Menos de 50 % | Hacía falta aprendizaje |
+| En el medio | YOLO se justifica por ser más robusto |
+
+El criterio de éxito del modelo lo pusimos en el documento de definiciones, mAP50 de 0,90 o más en test, recall de 0,85 o más en el peor grupo de franja y de pintura, y sin caída del acierto entre horarios en CAm-24.
+
+**Fuera del alcance.**
+
+- Vistas frontal, trasera y diagonal.
+- Vuelos de noche, con niebla cerrada o con lluvia fuerte, en los que el dron no vuela.
+- El cálculo de la cinemática (carrera, golpes por minuto) y el seguimiento del yugo entre cuadros.
+- La integración con el sistema de la empresa, la inferencia a bordo del dron, interfaces de usuario y bases de datos.
 
 ### Contexto académico
 
-> 📝 Completá con los datos reales. Esto le da marco al proyecto para quien lo lee
-> desde afuera (por ejemplo, un reclutador mirando tu portfolio).
-
-- **Asignatura:** [Nombre de la materia]
-- **Institución:** [Nombre de la institución]
-- **Cohorte / año:** [Año]
-- **Docente:** [Nombre del/la docente]
+- **Asignatura:** Inteligencia Artificial, Ingeniería en Informática
+- **Institución:** Universidad de la Defensa Nacional, Centro Regional Universitario Córdoba, IUA
+- **Cohorte / año:** 2026
+- **Docente:** Ing. Hernando Alexis González
 
 ### Construido con
 
-> 📝 Lista corta de las librerías/frameworks principales, no de *todas* las dependencias
-> (esas ya están en `pyproject.toml`). Pensalo como las 4-8 piezas que alguien necesita
-> conocer para entender de qué está hecho el proyecto.
-
-- [Python 3.11+](https://www.python.org/)
-- [pandas](https://pandas.pydata.org/) / [NumPy](https://numpy.org/)
-- [scikit-learn](https://scikit-learn.org/) [u otra librería de modelado]
-- [matplotlib](https://matplotlib.org/) / [seaborn](https://seaborn.pydata.org/)
-- [uv](https://docs.astral.sh/uv/) — gestión de dependencias y entorno
+- [Python 3.12](https://www.python.org/)
+- [Ultralytics YOLO](https://docs.ultralytics.com/) (`yolo26m`) y [PyTorch](https://pytorch.org/), para entrenar y predecir
+- [OpenCV](https://opencv.org/), para el baseline y para propagar las cajas al anotar
+- [pandas](https://pandas.pydata.org/) / [NumPy](https://numpy.org/) / [SciPy](https://scipy.org/)
+- [matplotlib](https://matplotlib.org/)
+- [Label Studio](https://labelstud.io/), para anotar
+- [uv](https://docs.astral.sh/uv/), para el entorno y las dependencias
 
 ---
 
 ## 📊 El dataset
 
-> 📝 Completá:
-> - **Fuente:** de dónde salió el dataset (link si es público; si es propio, cómo lo recolectaste).
-> - **Tamaño:** cantidad de registros/filas, columnas, peso en disco.
-> - **Variables:** las más relevantes, en una lista o tabla corta (no listes las 40 columnas si no aportan).
-> - **Licencia/uso:** si el dataset tiene restricciones de uso o redistribución, decilo acá.
-> - Si el dataset es pesado o privado, **no lo subas al repo** — documentá acá cómo conseguirlo
->   o regenerarlo (script de descarga, link, etc.) y agregalo a `.gitignore`.
+Lo generamos nosotros, filmamos los AIB con drones DJI Matrice 4TD, operados con Dock 3 y FlightHub 2, en Cañadón León, Cañadón Amarillo y Estación Fernández Oro, a la mañana, al mediodía y a la tarde. De cada video se sacan fotos repartidas a lo largo de media carrera del yugo. Cuánto y cuándo se pudo volar dependió de la autorización de la empresa de drones y de la operadora de los pozos.
 
 | Campo | Detalle |
 |---|---|
-| Fuente | [link o descripción] |
-| Registros | [cantidad] |
-| Variables | [cantidad] |
-| Variable objetivo | [nombre y qué representa] |
-| Período / cobertura | [si aplica] |
-| Licencia del dataset | [si aplica] |
+| Fuente | Propio, videos de dron filmados entre el 1 de octubre y el 2 de noviembre de 2026 |
+| Registros | 4.352 fotos laterales de 43 pozos (96 tomas), más 720 fotos de CAm-24 |
+| Variables | 88 columnas por foto en `data/raw/manifiesto.csv`, con el pozo, la vista y la toma, telemetría del dron, medidas de la imagen y el clima de la estación meteorológica más cercana |
+| Variable objetivo | La caja del yugo (centro, ancho y alto), en `data/processed/cajas.csv`. 1.456 dibujadas a mano y 2.936 propagadas con OpenCV dentro de cada toma |
+| Período / cobertura | 3 yacimientos, 3 franjas horarias, 4K y 1080p, 2 diseños de yugo (lazos y bloque) y pinturas roja, óxido y amarilla |
+| Licencia del dataset | Privado. Las fotos no se publican. Las imágenes del repo tienen los logos difuminados o son recortes alrededor del yugo |
+
+Las fotos ocupan unos 26 GB y no están en el repo. El código las busca en la carpeta que indica la variable `AIB_DATOS` (ver [Instalación](#-instalación)).
 
 ---
 
 ## 🔬 Metodología
 
-> 📝 Explicá el "cómo" del proyecto, a alto nivel — el detalle fino va en el código/notebooks,
-> acá va el resumen que le permite a alguien entender las decisiones sin leer una línea de código.
-> Como mínimo cubrí:
-> - **Análisis exploratorio (EDA):** qué encontraste en los datos (distribución, faltantes,
->   outliers, correlaciones relevantes) y qué decisiones tomaste a partir de eso.
-> - **Preprocesamiento:** limpieza, imputación, codificación, normalización/estandarización,
->   balanceo de clases, etc. — lo que hayas aplicado.
-> - **Modelo(s):** qué algoritmo(s) probaste y **por qué** (no solo cuál usaste al final).
->   Si compararon varios, una tabla rápida ayuda mucho acá.
-> - **Validación:** cómo separaste train/test (o hiciste cross-validation), y por qué así.
->
-> Un diagrama simple (aunque sea un dibujo escaneado o hecho en draw.io) vale más que
-> tres párrafos para explicar el flujo del pipeline.
-
-![Diagrama del pipeline](docs/img/pipeline.png)
+```mermaid
+flowchart LR
+    A[Videos de dron] --> B[Manifiesto<br/>4.352 fotos]
+    B --> C[01 Anotación<br/>a mano + propagación]
+    C --> D[02 EDA y split<br/>por pozo]
+    D --> E[03 Entrenamiento<br/>yolo26m]
+    E --> F[04 Evaluación<br/>val, test, CAm-24]
+    D --> G[05 OpenCV<br/>búsqueda por plantilla]
+    F --> H[06 Comparación]
+    G --> H
+```
 
 ### Análisis exploratorio
 
-[Resumen de los hallazgos principales del EDA.]
+El EDA está en [`02_eda.ipynb`](notebooks/02_eda.ipynb), y la revisión de las etiquetas en [`01_anotacion.ipynb`](notebooks/01_anotacion.ipynb). Esto es lo que encontramos y lo que decidimos por eso.
+
+- **78 fotos marcadas como laterales eran diagonales** y 6 tomas tenían el lado al revés. Se detectó cruzando la etiqueta con la orientación de la cámara que guarda el dron, y se corrigió en código, sin tocar el manifiesto.
+- **Las fotos de una toma son casi copias**, y entre pozos distintos no hay escenas repetidas. Por eso **el split se corta por pozo**, que es lo único que mide si el modelo anda en un equipo que no vio.
+- **Hay dos diseños de yugo**, lazos y bloque, más variantes en E02, E05 y E06.
+- **La luz, el clima y el yacimiento están mezclados** (por ejemplo, todo el 1080p es de un mismo mediodía). Con los 43 pozos no se puede aislar el efecto de la luz, así que **CAm-24**, un pozo filmado en 9 vuelos con climas distintos, queda aparte para eso.
+- **El yugo es chico**, mide el 2,1 % del ancho de la foto, unos 13 px si la foto se achica a 640. Hay que entrenar con un tamaño de imagen alto.
+- **No hay fotos inservibles**, las de baja nitidez, contraluz o destello se marcan y se miden aparte, pero no se sacan.
 
 ### Preprocesamiento
 
-[Qué se hizo y por qué.]
+- **Anotación.** Se escribió una guía de qué es un yugo y cómo se encuadra. En cada toma se dibujaron a mano algunas cajas, repartidas a lo largo de la carrera, y el resto se propagó con `cv2.matchTemplate` a partir de ellas. En una prueba con 8 pozos anotados a mano, el 99 % de las cajas propagadas coincide con la hecha a mano (IoU ≥ 0,7).
+- **Split por pozo, con semilla 42**, 26 pozos para train, 8 para validación y 9 para test (53, 20 y 27 % de las fotos), con los dos diseños y las dos pinturas principales en los tres. Un test verifica que ningún pozo, video ni toma esté en dos conjuntos.
+- No se imputa nada ni se normalizan columnas, porque el detector solo recibe la imagen.
 
 ### Modelo(s)
 
-[Qué se entrenó, con qué hiperparámetros relevantes, y por qué se eligió ese enfoque.]
+- **YOLO (`yolo26m`)**, con pesos preentrenados de Ultralytics y ajuste fino, en una RTX 3090. Se compararon en validación `imgsz` 1536 y 1280. Ganó **1536**, porque con un umbral fijo pierde menos yugos (33 contra 55). El umbral de confianza es **0,75**, el de mayor F0,5 en validación. Lo elegimos así porque para seguir el yugo es peor una caja en otra pieza que un cuadro sin caja. Hasta 300 épocas con `patience` 50, semilla 42 y modo determinista.
+- **Búsqueda por plantilla (baseline sin IA)**, son 43 recortes de yugos de train buscados en cada foto con `cv2.matchTemplate`, en color, con un margen de 25 % alrededor del yugo y en 3 tamaños. Las cinco perillas y el umbral (0,77) se eligieron con una muestra de validación, igual que con YOLO.
+
+Test se miró una sola vez, con todo congelado.
 
 ---
 
 ## 📈 Resultados
 
-> 📝 Esta es la sección que más se lee. No alcanza con "funcionó" — mostrá:
-> - Las **métricas** apropiadas al problema (accuracy no siempre es la correcta —
->   si las clases están desbalanceadas, por ejemplo, justificá por qué usás F1/AUC/etc.).
-> - Una comparación contra algo (un baseline simple, u otro modelo que hayas probado).
-> - Al menos un gráfico (matriz de confusión, curva ROC, importancia de features,
->   predicho vs. real — lo que corresponda a tu problema).
-> - Un párrafo de **análisis crítico**: ¿dónde falla el modelo? ¿qué harías distinto
->   con más tiempo/datos? Esto demuestra más entendimiento que mostrar solo números altos.
+Medido con el mismo código para los dos detectores, en los 9 pozos de test y en CAm-24. Entre paréntesis, el intervalo del 95 % con bootstrap por pozo.
 
-| Métrica | Baseline | Modelo final |
+| Métrica | Baseline: OpenCV | YOLO |
 |---|---|---|
-| [Métrica 1] | [valor] | [valor] |
-| [Métrica 2] | [valor] | [valor] |
+| Acierto por foto en test | 17,6 % (6 a 28) | **93,5 %** (83 a 98) |
+| Acierto por foto en test sin E05 | 18,2 % | **96,9 %** |
+| Acierto por foto en CAm-24 | 3,1 % | **92,3 %** |
+| Falsos positivos en test (1.160 fotos) | 119 | **1** |
+| Precisión / recall en test | 0,632 / 0,176 | **0,999 / 0,935** |
+| AP50 en test | 0,193 | **0,970** |
+| mAP50 / mAP50-95 en test (Ultralytics) | | 0,965 / 0,744 |
+| ms por foto 4K en la CPU (Ryzen 7 5800X, 8 núcleos) | unos 2.430 | **unos 615** |
+| ms por cuadro 4K en GPU (TensorRT fp16) | | **14,5** |
 
-![Resultados](docs/img/resultados.png)
+![Acierto por grupo en test](docs/img/comparacion/por_grupo.png)
 
-[Análisis crítico de los resultados: fortalezas, limitaciones, posibles mejoras.]
+**Análisis crítico.**
+
+- **Se dio el segundo caso de la regla**, OpenCV queda debajo de 50 %, con un intervalo entero debajo del corte. La búsqueda por plantilla compara píxeles, y entre pozos cambian el diseño, la pintura, la luz y el fondo. Con los yugos de lazos no anda nunca (0,8 %), y su puntaje no separa el yugo de las otras piezas, así que ningún umbral la arregla.
+- **YOLO anda parejo** en todos los grupos de diseño, pintura, franja, contraluz y resolución (de 95,7 a 99,3 % sin E05). En CAm-24 va de 87,5 a 97,5 % según el vuelo, sin seguir a la lluvia ni a la luz.
+- **Falla con lo que no vio**, en E05, el único yugo amarillo y filmado desde arriba, da 0 %. Por eso el intervalo de test es ancho. Se arregla sumando ejemplos así a train.
+- **Los yugos que pierde los ve con poca confianza**, casi todos tienen una caja encima, debajo del umbral de 0,75. En video se pueden completar con los cuadros vecinos.
+- **En CAm-24 el lado derecho queda en 86,6 %** y el izquierdo en 98,1 %. En test los dos lados dan igual, así que es algo de cómo se ve ese yugo desde ese lado.
+- **Contra el criterio de éxito**, el mAP50 en test da 0,965 (pedíamos 0,90) y en CAm-24 no hay caída entre horarios. El recall de 0,85 en el peor grupo se cumple en franja (la mañana, la más baja, queda en 90,4 %) y en las pinturas roja y óxido, pero no con el amarillo de E05, que es un solo pozo.
+- **Límites**, test tiene solo 9 pozos y los intervalos son anchos. Parte de las cajas de evaluación se propagaron con OpenCV a partir de cajas hechas a mano en la misma toma. La comparación con el modelo que usaba la empresa, prevista en el documento de definiciones, quedó afuera.
+
+El detalle está en [`04_evaluacion.ipynb`](notebooks/04_evaluacion.ipynb), [`05_opencv.ipynb`](notebooks/05_opencv.ipynb) y [`06_comparacion.ipynb`](notebooks/06_comparacion.ipynb).
 
 ---
 
@@ -186,42 +199,40 @@ Cómo usar este archivo:
 ```text
 .
 ├── README.md
-├── pyproject.toml
-├── src/                  # Código fuente (funciones y módulos propios)
-├── notebooks/            # Notebooks de exploración y experimentación
+├── pyproject.toml                  # dependencias del análisis, con versiones fijadas
+├── requirements-entrenamiento.txt  # dependencias para entrenar y predecir (Ultralytics, PyTorch)
+├── src/notebooks/                  # código que usan los cuadernos (datos, split, anotación, entrenamiento, evaluación, OpenCV)
+├── notebooks/                      # 01_anotacion → 06_comparacion, en orden
 ├── data/
-│   ├── raw/               # Datos originales, sin procesar
-│   └── processed/         # Datos ya procesados, listos para el modelo
-├── models/                # Modelos entrenados (serializados)
-├── tests/                 # Tests (si aplica)
-└── docs/                  # Demo estática (GitHub Pages) e imágenes del README
+│   ├── raw/                        # manifiesto.csv, una fila por foto
+│   └── processed/                  # cajas.csv, split.csv y plantillas.csv
+├── models/
+│   ├── corridas/                   # pesos (best.pt) y results.csv de cada entrenamiento
+│   ├── predicciones/               # predicciones de YOLO y de OpenCV por conjunto
+│   └── ajuste_plantillas/          # puntajes de la búsqueda de OpenCV en validación
+├── tests/notebooks/                # tests de pytest
+└── docs/                           # página de GitHub Pages, figuras (img/) y medidas de velocidad (medidas/)
 ```
-
-> 📝 Ajustá este árbol a como quedó tu proyecto realmente — borrá lo que no uses
-> y agregá lo que sí. No dejes carpetas vacías listadas si no existen.
 
 ---
 
 ## ⚙️ Instalación
 
-> 📝 Tiene que poder seguir estos pasos alguien que nunca vio tu proyecto y terminar
-> con todo funcionando. Si usaste un flujo distinto a `uv` (pip, conda, poetry), adaptá
-> esta sección — pero no la dejes genérica, tiene que ser el comando real que funciona.
-
 ### Prerrequisitos
 
 - [uv](https://docs.astral.sh/uv/getting-started/installation/)
 - Git
+- Para entrenar o volver a predecir hace falta una GPU NVIDIA con CUDA
 
 ### Pasos
 
 ```bash
 # 1. Cloná el repositorio
-git clone https://github.com/TU-USUARIO/TU-REPOSITORIO.git
-cd TU-REPOSITORIO
+git clone https://github.com/BrunoGaribaldi/proyecto-final-ia.git
+cd proyecto-final-ia
 
 # 2. Creá el entorno virtual
-uv venv --python 3.11
+uv venv --python 3.12
 
 # 3. Activalo
 # Windows:
@@ -231,59 +242,94 @@ source .venv/bin/activate
 
 # 4. Instalá las dependencias
 uv pip install -e .
+
+# 5. Indicá dónde están las fotos (la carpeta que tiene capturas/)
+export AIB_DATOS=/ruta/al/dataset
 ```
 
-[Agregá acá cualquier paso extra: descargar el dataset, variables de entorno, un archivo `.env`, etc.]
+Las fotos no son públicas, así que para correr los cuadernos de punta a punta hay que tenerlas. Sin ellas, los cuadernos se leen con sus resultados ya guardados, y los números de la evaluación salen de las predicciones que están en `models/predicciones/`.
+
+Para entrenar o volver a predecir con YOLO se usa un entorno aparte, porque Ultralytics instala `opencv-python`, que choca con el `opencv-python-headless` del resto.
+
+```bash
+pip install -r requirements-entrenamiento.txt --extra-index-url https://download.pytorch.org/whl/cu130
+```
 
 ---
 
 ## ▶️ Uso
 
-> 📝 Mostrá cómo correr el proyecto de punta a punta, con comandos reales y, si corresponde,
-> un ejemplo de salida esperada (texto o captura). Si el "uso" es abrir una notebook, decí
-> cuál y con qué kernel.
+Los cuadernos se leen en orden, con el kernel del entorno del proyecto.
 
 ```bash
 jupyter notebook notebooks/01_anotacion.ipynb
 ```
 
-[Ejemplo de uso del modelo/script principal, con input y output de ejemplo.]
+| Cuaderno | Qué hace |
+|---|---|
+| `01_anotacion` | Revisa las etiquetas, define qué es un yugo y arma las cajas |
+| `02_eda` | Analiza los datos con las cajas y decide el split por pozo |
+| `03_entrenamiento` | Elige el modelo, el `imgsz` y el `batch`, y deja el comando para entrenar |
+| `04_evaluacion` | Elige el modelo y el umbral en validación y mide test, CAm-24 y velocidad |
+| `05_opencv` | Arma y ajusta el baseline de búsqueda por plantilla |
+| `06_comparacion` | Compara los dos detectores y responde la pregunta del trabajo |
+
+Los pasos más pesados se corren por consola, por ejemplo
+
+```bash
+# entrenar (entorno de entrenamiento)
+python -m src.notebooks.entrenamiento --modelo yolo26m.pt --imgsz 1536 --batch 6
+
+# predecir sobre test con el modelo elegido (entorno de entrenamiento)
+python -m src.notebooks.evaluacion --pesos models/corridas/yolo26m_1536_b6/weights/best.pt --imgsz 1536 --conjunto test
+
+# correr el baseline de OpenCV sobre test
+python -m src.notebooks.plantillas predecir --conjunto test
+```
+
+Las predicciones quedan en `models/predicciones/`, una fila por caja, con el centro y el tamaño como fracción de la foto y la confianza, asi
+
+```text
+imagen,conf,cx,cy,w,h
+.../E02_..._laterald_c1_01.jpg,0.940444,0.482755,0.126433,0.020363,0.046031
+```
+
+Los tests se corren con
+
+```bash
+pytest
+```
 
 ---
 
 ## 🗺️ Roadmap
 
-> 📝 Opcional, pero suma: muestra que pensaste más allá del entregable. Lista corta
-> de 2-4 cosas que harías con más tiempo.
-
-- [ ] [Mejora futura 1]
-- [ ] [Mejora futura 2]
+- [ ] Un script de consola que reciba una imagen y devuelva las cajas en JSON, para usar el modelo fuera de los cuadernos.
+- [ ] Sumar a train yugos amarillos y tomas filmadas desde arriba, como E05.
+- [ ] Completar los cuadros sin caja con los cuadros vecinos del video y calcular la carrera y los golpes por minuto.
+- [ ] Comparar contra el modelo que usaba la empresa en los pozos de test.
+- [ ] Filmar más pozos de Fernández Oro, que hoy tiene uno solo en test.
 
 ---
 
 ## 👥 Autores
 
-> 📝 Nombre, y al menos un link de contacto/portfolio por persona (GitHub, LinkedIn, email).
-
-- **[Nombre Apellido]** — [GitHub](https://github.com/usuario) · [LinkedIn](https://linkedin.com/in/usuario)
+- **Bruno Garibaldi** — [GitHub](https://github.com/BrunoGaribaldi)
+- **Bautista Macedo** — [GitHub](https://github.com/bautimacedo)
 
 ---
 
 ## 📄 Licencia
 
-Este proyecto está bajo la licencia [MIT](LICENSE) — ver el archivo `LICENSE` para más detalle.
-
-> 📝 MIT es una buena opción por defecto para un proyecto de portfolio (permisiva, estándar
-> en la industria). Si tu dataset tiene una licencia distinta a la del código, aclaralo
-> en la sección "El dataset".
+El código está bajo la licencia [MIT](LICENSE). Las fotos y los videos del dataset no son públicos y no entran en esta licencia.
 
 ---
 
 ## 🙏 Agradecimientos y referencias
 
-> 📝 Citá lo que corresponda: papers o artículos en los que te basaste, datasets de terceros,
-> librerías o tutoriales puntuales que te resolvieron algo no trivial, compañeros/docentes
-> que te ayudaron. Es una práctica académica estándar dar crédito a las fuentes que usaste.
-
-- [Referencia 1]
-- [Referencia 2]
+- A QNTDrones, por los vuelos, y a Quintana, la operadora de los pozos, por autorizar las filmaciones.
+- Al Ing. Hernando Alexis González, docente de la materia.
+- [Ultralytics YOLO](https://docs.ultralytics.com/): entrenamiento, validación y exportación a TensorRT.
+- [OpenCV, Template Matching](https://docs.opencv.org/4.x/d4/dc6/tutorial_py_template_matching.html): `cv2.matchTemplate` y `TM_CCOEFF_NORMED`.
+- Lin et al., *Microsoft COCO: Common Objects in Context* (2014), para la forma de emparejar cajas y calcular el AP.
+- Efron y Tibshirani, *An Introduction to the Bootstrap* (1993), para los intervalos con bootstrap por pozo.
