@@ -1,0 +1,25 @@
+# API: no usa la GPU ni torch
+fastapi==0.141.1
+starlette==1.10.0
+uvicorn==0.54.0
+python-multipart==0.0.32
+opencv-python-headless==4.13.0.92
+numpy==2.4.6
+boto3==1.44.11
+# Dependencias indirectas, tomadas de pip freeze
+botocore==1.44.11
+jmespath==1.1.0
+python-dateutil==2.9.0.post0
+s3transfer==0.19.3
+six==1.17.0
+urllib3==2.3.0
+annotated-doc==0.0.7
+annotated-types==0.8.0
+anyio==4.16.0
+click==8.5.1
+h11==0.16.0
+idna==3.20
+pydantic==2.14.4
+pydantic-core==2.50.5
+typing-extensions==4.16.0
+typing-inspection==0.4.5
