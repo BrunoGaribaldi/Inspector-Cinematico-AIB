@@ -60,3 +60,13 @@ models/**
 # Logs y temporales
 *.log
 *.tmp
+
+# Videos y resultados de las inspecciones en modo local
+data/inspecciones/
+
+# Dependencias de la web
+node_modules/
+
+# Videos para el simulador de FlightHub: no se suben
+videos/*
+!videos/.gitkeep
