@@ -1,0 +1,33 @@
+"""Procesa un video de inspección. `procesar` es el único punto que usa el resto del sistema.
+
+Para enchufar otro pipeline alcanza con reemplazar esta función respetando la firma y las claves del resultado.
+"""
+from pathlib import Path
+
+from src.pipeline.deteccion import cargar_modelo, guardar_cuadro, leer_posiciones
+from src.pipeline.metricas import calcular_metricas
+from src.predecir import UMBRAL
+
+
+def procesar(video: Path, salida: Path, umbral: float = UMBRAL, progreso=None) -> dict:
+    """Mide SPM y carrera del yugo y deja pms.jpg, pmi.jpg y video.mp4 (con las detecciones) en `salida`.
+
+    `progreso`, si se pasa, recibe un número de 0 a 1. Lanza ValueError si el video no se puede leer
+    o si no se detecta el yugo. Necesita ffmpeg instalado.
+    """
+    salida = Path(salida)
+    salida.mkdir(parents=True, exist_ok=True)
+    p = leer_posiciones(video, cargar_modelo(), umbral, progreso=progreso, destino=salida / "video.mp4")
+    m = calcular_metricas(p["t"], p["y"], p["alto"], p["camara_y"])
+
+    imagenes = {}
+    for nombre in ("pms", "pmi"):
+        instante, y = m.pop(f"t_{nombre}"), m[f"{nombre}_px"]
+        imagenes[nombre] = None
+        if instante is not None:
+            indice = round(instante * p["fps"])
+            imagenes[nombre] = f"{nombre}.jpg"
+            guardar_cuadro(video, indice, y, p["cajas"].get(indice), salida / imagenes[nombre])
+
+    return {**m, "fps": p["fps"], "duracion_s": p["duracion_s"], "imagenes": imagenes,
+            "video": "video.mp4"}
