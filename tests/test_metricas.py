@@ -90,10 +90,54 @@ def test_sin_dos_pasadas_en_el_mismo_sentido_no_estima():
     assert r["spm"] is None and any("más largo" in a for a in r["avisos"])
 
 
-def test_sin_detecciones_es_un_error():
+def test_sin_detecciones_el_video_no_sirve():
     vacio = np.full(100, np.nan)
-    with pytest.raises(ValueError):
-        calcular_metricas(np.arange(100) / FPS, vacio, vacio, np.zeros(100))
+    r = calcular_metricas(np.arange(100) / FPS, vacio, vacio, np.zeros(100))
+    assert r["veredicto"] == "no_sirve" and r["spm"] is None and r["series"]["t"] == []
+    assert any("no lo reconoce" in a for a in r["avisos"])
+
+
+def con_huecos(*tramos, **opciones):
+    """Una señal sin detección en cada (desde, hasta), en segundos."""
+    t, y, alto, camara = senal(**opciones)
+    for desde, hasta in tramos:
+        for v in (y, alto):
+            v[(t >= desde) & (t < hasta)] = np.nan
+    return t, y, alto, camara
+
+
+# Con spm=6 y fase 0, los ciclos duran 10 s: y máxima (PMI) en 2,5 s y mínima (PMS) en 7,5 s
+
+
+def test_sin_avisos_el_video_es_apto():
+    assert calcular_metricas(*senal())["veredicto"] == "apto"
+
+
+@pytest.mark.parametrize("duracion_hueco, veredicto", [(0.4, "apto"), (0.8, "revisar")])
+def test_un_hueco_se_tolera_hasta_medio_segundo(duracion_hueco, veredicto):
+    r = calcular_metricas(*con_huecos((20, 20 + duracion_hueco)))  # a mitad de recorrido
+    assert r["veredicto"] == veredicto
+    assert r["spm"] == pytest.approx(6, rel=0.02) and r["carrera_px"] == pytest.approx(200, rel=0.04)
+
+
+def test_un_extremo_tapado_no_achica_la_carrera():
+    # Tapa por completo uno de los seis puntos más altos
+    r = calcular_metricas(*con_huecos((26, 29)))
+    assert r["carrera_px"] == pytest.approx(200, rel=0.04)
+    assert r["spm"] == pytest.approx(6, rel=0.02)
+    assert r["veredicto"] == "revisar"
+
+
+def test_con_todos_los_puntos_altos_tapados_no_sirve():
+    r = calcular_metricas(*con_huecos(*[(c + 6.5, c + 8.5) for c in range(0, 60, 10)]))
+    assert r["veredicto"] == "no_sirve" and r["carrera_px"] is None
+    assert any("sin huecos" in a for a in r["avisos"])
+
+
+def test_un_ciclo_tapado_entero_no_duplica_el_periodo():
+    # Quedan tres períodos posibles y uno incluye un ciclo que no se vio
+    r = calcular_metricas(*con_huecos((9, 21), duracion=40))
+    assert r["spm"] == pytest.approx(6, rel=0.02)
 
 
 def test_una_sola_deteccion_no_rompe():

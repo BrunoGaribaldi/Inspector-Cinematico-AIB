@@ -8,7 +8,9 @@ PROMINENCIA = 0.3  # fracción de la amplitud
 VENTANA_SUAVIZADO_S = 1.0
 AMPLITUD_MINIMA = 0.5  # en alturas de caja; por debajo el equipo se considera detenido
 DETECCION_MINIMA_PCT = 50
-HUECO_MAXIMO_S = 5.0
+HUECO_LARGO_S = 0.5  # sin detección por más tiempo: ahí no se miden extremos
+HUECO_QUE_TAPA_UN_EXTREMO_S = SEPARACION_MINIMA_S / 2  # puede ocultar un extremo entero
+MARGEN_HUECO_S = 0.25
 CAMBIO_ZOOM = 0.3  # fracción de la altura de caja
 MOVIMIENTO_CAMARA = 0.05  # vertical, como fracción de la carrera
 HISTERESIS = 0.1  # fracción de la amplitud a cada lado de la mitad del recorrido
@@ -21,6 +23,23 @@ def _rango(v):
 def _mas_tipico(indices, y):
     """El extremo más cercano a la mediana, para mostrar su cuadro."""
     return indices[np.argmin(np.abs(y[indices] - np.median(y[indices])))]
+
+
+def _junto_a_hueco(t, hay):
+    """Marca las muestras que caen en un hueco largo o pegadas a él: ahí la posición es inventada."""
+    marca = np.zeros(len(t), bool)
+    vistos = t[hay]
+    paso = np.median(np.diff(t)) if len(t) > 1 else 0
+    for desde, hasta in zip(vistos[:-1], vistos[1:]):
+        if hasta - desde - paso > HUECO_LARGO_S:
+            marca |= (t >= desde - MARGEN_HUECO_S) & (t <= hasta + MARGEN_HUECO_S)
+    return marca
+
+
+def _veredicto(resultado, avisos):
+    if resultado["spm"] is None or resultado["carrera_px"] is None:
+        return "no_sirve"
+    return "revisar" if avisos else "apto"
 
 
 def _periodos_por_la_mitad(t, y, mitad, banda):
@@ -47,11 +66,18 @@ def calcular_metricas(t, y, alto, camara_y):
     y es la coordenada de imagen (crece hacia abajo): el punto muerto superior (PMS)
     es el mínimo de y, y el inferior (PMI) el máximo. camara_y es cuánto se desplazó
     en vertical el fondo desde el primer cuadro.
+
+    El veredicto es "no_sirve" si no se pudo medir SPM o carrera, "revisar" si se midió
+    pero hay algún aviso, y "apto" si no hay ninguno.
     """
     t, y, alto, camara_y = (np.asarray(v, dtype=float) for v in (t, y, alto, camara_y))
     hay = ~np.isnan(y)
+    resultado = {"spm": None, "carrera_px": None, "pms_px": None, "pmi_px": None,
+                 "t_pms": None, "t_pmi": None}
     if not hay.any():
-        raise ValueError("No se detectó el yugo en ningún cuadro")
+        return {**resultado, "cuadros_detectados_pct": 0.0, "veredicto": "no_sirve",
+                "avisos": ["No se detectó el yugo en ningún cuadro: el modelo no lo reconoce en este video"],
+                "series": {nombre: [] for nombre in ("t", "posicion", "velocidad", "aceleracion")}}
 
     avisos = []
     detectado = 100 * hay.mean()
@@ -62,17 +88,19 @@ def calcular_metricas(t, y, alto, camara_y):
     if _rango(alto[hay]) > CAMBIO_ZOOM * alto_tipico:
         avisos.append("El zoom o la distancia parecen haber cambiado: la carrera no es confiable")
 
-    if np.diff(t[hay], prepend=t[0], append=t[-1]).max() > HUECO_MAXIMO_S:
-        avisos.append(f"Hay más de {HUECO_MAXIMO_S:.0f} s seguidos sin detectar el yugo")
+    paso = np.median(np.diff(t)) if len(t) > 1 else 0
+    # Tiempo sin detección entre dos vistas seguidas, contando el principio y el final del video
+    huecos = np.diff(t[hay], prepend=t[0] - paso, append=t[-1] + paso) - paso
+    largos = huecos[huecos > HUECO_LARGO_S]
+    if len(largos):
+        avisos.append(f"Hay tramos de más de {HUECO_LARGO_S} s sin detectar el yugo "
+                      f"({len(largos)}, el mayor de {largos.max():.1f} s)".replace(".", ","))
 
     # Solo entre la primera y la última detección: no se extrapola
     primero, ultimo = np.flatnonzero(hay)[[0, -1]]
     tramo = slice(primero, ultimo + 1)
     t_tramo = t[tramo]
     y_tramo = np.interp(t_tramo, t[hay], y[hay])
-
-    resultado = {"spm": None, "carrera_px": None, "pms_px": None, "pmi_px": None,
-                 "t_pms": None, "t_pmi": None}
 
     fps = 1 / np.median(np.diff(t))
     ventana = max(5, int(VENTANA_SUAVIZADO_S * fps) | 1)
@@ -86,14 +114,25 @@ def calcular_metricas(t, y, alto, camara_y):
                         "prominence": PROMINENCIA * amplitud}
             pmi, _ = find_peaks(y_tramo, **opciones)
             pms, _ = find_peaks(-y_tramo, **opciones)
-            periodos = np.concatenate([np.diff(t_tramo[pmi]), np.diff(t_tramo[pms])])
+            marca = _junto_a_hueco(t_tramo, hay[tramo])
+            tapado = (np.diff(t[hay]) - paso > HUECO_QUE_TAPA_UN_EXTREMO_S).any()
+            # Un período vale solo si sus dos extremos se vieron y no pudo perderse otro en el medio
+            periodos = []
+            for extremos in (pmi, pms):
+                for a, b in zip(extremos[:-1], extremos[1:]):
+                    visto = t[hay][(t[hay] >= t_tramo[a]) & (t[hay] <= t_tramo[b])]
+                    if not (marca[a] or marca[b]
+                            or (np.diff(visto) - paso > HUECO_QUE_TAPA_UN_EXTREMO_S).any()):
+                        periodos.append(t_tramo[b] - t_tramo[a])
+            un_solo_ciclo = len(pmi) < 2 and len(pms) < 2
+            pmi, pms = pmi[~marca[pmi]], pms[~marca[pms]]
             if len(pmi) and len(pms):
                 pmi_px, pms_px = float(np.median(y_tramo[pmi])), float(np.median(y_tramo[pms]))
                 resultado.update(
                     carrera_px=pmi_px - pms_px, pms_px=pms_px, pmi_px=pmi_px,
                     t_pms=float(t_tramo[_mas_tipico(pms, y_tramo)]),
                     t_pmi=float(t_tramo[_mas_tipico(pmi, y_tramo)]))
-                if not len(periodos):
+                if un_solo_ciclo and not tapado:
                     periodos = _periodos_por_la_mitad(
                         t_tramo, y_tramo, (pmi_px + pms_px) / 2, HISTERESIS * (pmi_px - pms_px))
                     if len(periodos):
@@ -109,7 +148,8 @@ def calcular_metricas(t, y, alto, camara_y):
                       "la carrera puede no ser confiable")
 
     if resultado["spm"] is None and not any("detenido" in a for a in avisos):
-        avisos.append("No hay ciclos suficientes para medir: grabar un video más largo")
+        avisos.append("No quedan ciclos completos sin huecos para medir" if len(largos) else
+                      "No hay ciclos suficientes para medir: grabar un video más largo")
 
     # En las series "arriba" es positivo y el cero es el punto más bajo
     posicion = (resultado["pmi_px"] or y_tramo.max()) - y_tramo
@@ -117,6 +157,7 @@ def calcular_metricas(t, y, alto, camara_y):
     aceleracion = np.gradient(velocidad, t_tramo) if len(posicion) > 1 else np.zeros_like(posicion)
 
     return {**resultado, "cuadros_detectados_pct": float(detectado), "avisos": avisos,
+            "veredicto": _veredicto(resultado, avisos),
             "series": {nombre: np.round(v, 3).tolist() for nombre, v in
                        (("t", t_tramo), ("posicion", posicion),
                         ("velocidad", velocidad), ("aceleracion", aceleracion))}}

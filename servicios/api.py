@@ -77,7 +77,7 @@ def listar(datos=Depends(almacen)):
     for id_ in sorted(_ids(datos), reverse=True):
         e = _estado(datos, id_)
         r = e.pop("resultado") or {}
-        lista.append({**e, "spm": r.get("spm"), "carrera_px": r.get("carrera_px")})
+        lista.append({**e, **{c: r.get(c) for c in ("spm", "carrera_px", "veredicto")}})
     return lista
 
 

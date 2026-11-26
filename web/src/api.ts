@@ -1,6 +1,8 @@
 /** Todas las llamadas a la API. */
 export type Estado = 'en_cola' | 'procesando' | 'listo' | 'error'
 
+export type Veredicto = 'apto' | 'revisar' | 'no_sirve'
+
 export interface Fila {
   id: string
   estado: Estado
@@ -8,9 +10,11 @@ export interface Fila {
   error: string | null
   spm: number | null
   carrera_px: number | null
+  veredicto: Veredicto | null
 }
 
 export interface Resultado {
+  veredicto?: Veredicto
   spm: number | null
   carrera_px: number | null
   pms_px: number | null

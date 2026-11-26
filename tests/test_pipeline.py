@@ -47,7 +47,7 @@ def test_procesar_mide_un_video_y_guarda_los_cuadros(tmp_path):
     assert r["spm"] == pytest.approx(SPM, rel=0.02)
     assert r["carrera_px"] == pytest.approx(2 * AMPLITUD, rel=0.04)
     assert r["duracion_s"] == pytest.approx(30)
-    assert r["avisos"] == [] and "t_pms" not in r
+    assert r["avisos"] == [] and r["veredicto"] == "apto" and "t_pms" not in r
     assert avances == sorted(avances) and avances[-1] > 0.95
     for nombre in ("pms.jpg", "pmi.jpg"):
         assert cv2.imread(str(tmp_path / "salida" / nombre)) is not None
@@ -77,6 +77,7 @@ def test_un_archivo_que_no_es_video_es_un_error(tmp_path):
         procesar(tmp_path / "v.mp4", tmp_path)
 
 
-def test_un_video_sin_yugo_es_un_error(tmp_path):
-    with pytest.raises(ValueError, match="yugo"):
-        procesar(crear_video(tmp_path / "v.mp4", segundos=2, con_yugo=False), tmp_path)
+def test_un_video_sin_yugo_no_sirve_pero_queda_el_video_para_revisarlo(tmp_path):
+    r = procesar(crear_video(tmp_path / "v.mp4", segundos=2, con_yugo=False), tmp_path / "salida")
+    assert r["veredicto"] == "no_sirve" and r["imagenes"] == {"pms": None, "pmi": None}
+    assert (tmp_path / "salida" / r["video"]).stat().st_size > 0

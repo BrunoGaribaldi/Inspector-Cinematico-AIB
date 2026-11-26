@@ -3,7 +3,7 @@ import { onMounted, onUnmounted, ref } from 'vue'
 import { detalle, listar, type Fila, type Inspeccion } from './api'
 import Resultados from './components/Resultados.vue'
 import SubirVideo from './components/SubirVideo.vue'
-import { ESTADOS, nombre, numero } from './formato'
+import { ESTADOS, nombre, numero, VEREDICTOS } from './formato'
 
 const filas = ref<Fila[] | null>(null)
 const elegida = ref<string | null>(null)
@@ -61,7 +61,8 @@ onUnmounted(() => window.clearTimeout(reloj))
         <li v-for="f in filas" :key="f.id">
           <button :class="{ activa: f.id === elegida }" @click="elegir(f.id)">
             <span>{{ nombre(f.id) }}</span>
-            <span :class="['estado', f.estado]">
+            <span v-if="f.veredicto" :class="['estado', f.veredicto]">{{ VEREDICTOS[f.veredicto].corto }}</span>
+            <span v-else :class="['estado', f.estado]">
               {{ ESTADOS[f.estado] }}{{ f.estado === 'procesando' ? ` ${numero(f.progreso * 100)} %` : '' }}
             </span>
             <small v-if="f.estado === 'listo'">

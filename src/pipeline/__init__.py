@@ -12,8 +12,9 @@ from src.predecir import UMBRAL
 def procesar(video: Path, salida: Path, umbral: float = UMBRAL, progreso=None) -> dict:
     """Mide SPM y carrera del yugo y deja pms.jpg, pmi.jpg y video.mp4 (con las detecciones) en `salida`.
 
-    `progreso`, si se pasa, recibe un número de 0 a 1. Lanza ValueError si el video no se puede leer
-    o si no se detecta el yugo. Necesita ffmpeg instalado.
+    `progreso`, si se pasa, recibe un número de 0 a 1. Lanza ValueError si el video no se puede leer.
+    Si no se detecta el yugo no es un error: el resultado lleva veredicto "no_sirve".
+    Necesita ffmpeg instalado.
     """
     salida = Path(salida)
     salida.mkdir(parents=True, exist_ok=True)

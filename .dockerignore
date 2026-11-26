@@ -1,0 +1,14 @@
+# Solo entra lo que las imágenes copian: ni datos, ni videos, ni credenciales
+**
+!requirements-*.txt
+!src/**
+!servicios/**
+!scripts/**
+!models/corridas/yolo26m_1536_b6/weights/best.pt
+!web/package.json
+!web/package-lock.json
+!web/index.html
+!web/vite.config.ts
+!web/src/**
+!docker/nginx.conf
+**/__pycache__

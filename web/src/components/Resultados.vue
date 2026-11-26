@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { urlImagen, urlVideo, type Inspeccion } from '../api'
-import { ESTADOS, nombre, numero } from '../formato'
+import { ESTADOS, nombre, numero, VEREDICTOS } from '../formato'
 import Grafico from './Grafico.vue'
 
 const props = defineProps<{ inspeccion: Inspeccion }>()
@@ -39,6 +39,10 @@ const FOTOS = [
   </div>
 
   <template v-else>
+    <p v-if="inspeccion.resultado.veredicto" :class="['veredicto', inspeccion.resultado.veredicto]"
+       :role="inspeccion.resultado.veredicto === 'no_sirve' ? 'alert' : undefined">
+      {{ VEREDICTOS[inspeccion.resultado.veredicto].largo }}
+    </p>
     <p v-for="aviso in inspeccion.resultado.avisos" :key="aviso" class="alerta aviso">{{ aviso }}</p>
 
     <dl class="tarjetas">
