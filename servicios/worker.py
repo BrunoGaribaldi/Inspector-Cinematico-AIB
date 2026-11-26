@@ -10,6 +10,7 @@ from functools import partial
 from pathlib import Path
 
 from servicios.almacen import crear_almacen, id_de_entrada
+from servicios.correo import avisar, redactar
 from src.pipeline import cargar_modelo, procesar
 from src.predecir import UMBRAL
 
@@ -18,8 +19,9 @@ ESPERA_S3_S = 10  # revisar S3 tiene costo y demora
 log = logging.getLogger("worker")
 
 
-def atender(almacen, clave, procesar=procesar, umbral=UMBRAL):
-    """Procesa un video. Devuelve False si falló, para que se pueda reintentar."""
+def atender(almacen, clave, procesar=procesar, umbral=UMBRAL, avisar=avisar):
+    """Procesa un video. Devuelve False si falló, para que se pueda reintentar.
+    Avisa por correo si falla o si el video no sirve."""
     id_ = id_de_entrada(clave)
     if id_ is None:
         log.warning("Se ignora %s: no es un video de entrada", clave)
@@ -56,8 +58,11 @@ def atender(almacen, clave, procesar=procesar, umbral=UMBRAL):
         log.exception("Falló %s", id_)
         mensaje = str(e) if isinstance(e, ValueError) else "Error interno al procesar el video"
         almacen.escribir_json(f"{salida}/error.json", {"error": mensaje})
+        avisar(*redactar(id_, [mensaje]))
         return False
     log.info("%s listo en %.0f s: SPM %s", id_, time.monotonic() - inicio, resultado["spm"])
+    if resultado.get("veredicto") == "no_sirve":
+        avisar(*redactar(id_, resultado["avisos"], resultado))
     return True
 
 

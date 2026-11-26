@@ -6,14 +6,17 @@ import SubirVideo from './components/SubirVideo.vue'
 import { ESTADOS, nombre, numero, VEREDICTOS } from './formato'
 
 const filas = ref<Fila[] | null>(null)
-const elegida = ref<string | null>(null)
+// El correo de aviso enlaza a una inspección: ?inspeccion=<id>
+const elegida = ref<string | null>(new URLSearchParams(window.location.search).get('inspeccion'))
 const inspeccion = ref<Inspeccion | null>(null)
 const error = ref('')
 let reloj: number | undefined
 
 async function actualizar() {
   try {
+    const primeraVez = filas.value === null
     filas.value = await listar()
+    if (primeraVez && !filas.value.some((f) => f.id === elegida.value)) elegida.value = null
     elegida.value ??= filas.value[0]?.id ?? null
     const id = elegida.value
     const fila = filas.value.find((f) => f.id === id)

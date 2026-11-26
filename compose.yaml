@@ -12,6 +12,7 @@ x-almacenamiento: &almacenamiento
   AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY:-}
   AWS_SESSION_TOKEN: ${AWS_SESSION_TOKEN:-}
   AWS_DEFAULT_REGION: ${AWS_DEFAULT_REGION:-us-east-2}
+  TZ: ${TZ:-America/Argentina/Buenos_Aires}  # los id de las inspecciones llevan la hora local
 
 services:
   api:
@@ -27,6 +28,10 @@ services:
       <<: *almacenamiento
       COLA_DEMO_URL: ${COLA_DEMO_URL:-}
       UMBRAL: ${UMBRAL:-0.75}
+      CORREO_USUARIO: ${CORREO_USUARIO:-}
+      CORREO_CLAVE: ${CORREO_CLAVE:-}
+      CORREO_PARA: ${CORREO_PARA:-}
+      WEB_URL: ${WEB_URL:-http://localhost:${WEB_PUERTO:-8090}}
     volumes:
       - datos:/datos
     gpus: all
