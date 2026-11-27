@@ -22,3 +22,11 @@ FIGURAS_COMPARACION = RAIZ / "docs" / "img" / "comparacion"
 PROCESADOS = RAIZ / "data" / "processed"
 
 CAJAS = PROCESADOS / "cajas.csv"
+
+# Modelo nuevo (07_modelo_nuevo.ipynb). Son copias de los archivos del MVP con las filas nuevas agregadas al final,
+# así los cuadernos del MVP siguen leyendo los suyos sin cambios.
+MANIFIESTO_V2 = RAIZ / "data" / "raw" / "manifiesto_v2.csv"
+MANIFIESTO_V2_FILAS = 14360
+CAJAS_V2 = PROCESADOS / "cajas_v2.csv"
+SPLIT_V2 = PROCESADOS / "split_v2.csv"
+FIGURAS_MODELO_NUEVO = RAIZ / "docs" / "img" / "modelo_nuevo"

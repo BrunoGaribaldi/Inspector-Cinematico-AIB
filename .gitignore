@@ -37,12 +37,15 @@ desktop.ini
 data/raw/*
 !data/raw/.gitkeep
 !data/raw/manifiesto.csv
+!data/raw/manifiesto_v2.csv
 data/processed/*
 !data/processed/.gitkeep
 !data/processed/cajas.csv
 !data/processed/split.csv
 !data/processed/plantillas.csv
 !data/processed/plantillas_cam24.csv
+!data/processed/cajas_v2.csv
+!data/processed/split_v2.csv
 # De los modelos se suben solo los pesos elegidos de cada corrida (best.pt) y sus métricas por época (results.csv)
 models/**
 !models/**/
