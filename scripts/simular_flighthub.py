@@ -18,7 +18,7 @@ def main(argv=None):
     if args.video.suffix.lower() not in EXTENSIONES:
         parser.error(f"{args.video} no es un video ({', '.join(sorted(EXTENSIONES))})")
     clave = nueva_clave_entrada(args.video.suffix)
-    crear_almacen().subir(args.video, clave)
+    clave = crear_almacen().subir(args.video, clave)
     print(f"Subido como {clave}")
 
 

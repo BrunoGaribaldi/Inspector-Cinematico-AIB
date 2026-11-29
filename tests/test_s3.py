@@ -10,6 +10,7 @@ import boto3
 from fastapi.testclient import TestClient
 from moto import mock_aws
 
+from scripts import simular_flighthub
 from servicios import api
 from servicios.almacen import crear_almacen
 from servicios.aws import AlmacenS3, recibir_y_atender
@@ -18,7 +19,7 @@ from tests.test_pipeline import crear_video
 from tests.test_worker import procesar_falso
 
 REGION = "us-east-2"
-CLAVE = "entrada/TESTEO_MVP-prueba.mp4"
+CLAVE = "entrada/TESTEO_MVP-prueba.mov"
 
 
 @pytest.fixture
@@ -68,6 +69,23 @@ def test_no_se_puede_usar_la_raiz_de_un_bucket(aws):
         AlmacenS3("a", "b", "/")
 
 
+def test_lo_que_se_sube_desde_la_web_o_el_simulador_nunca_queda_como_mp4_en_la_entrada(aws, tmp_path, capsys):
+    video = crear_video(tmp_path / "vuelo.MP4", segundos=1)
+    simular_flighthub.main([str(video)])
+    respuesta = TestClient(api.app).post("/api/inspecciones", files={"archivo": ("v.mp4", video.read_bytes())})
+    assert respuesta.status_code == 202
+    subidas = claves(aws, "videos-de-prueba")
+    assert len(subidas) == 2 and all(c.endswith(".mov") for c in subidas)
+    assert ".mov" in capsys.readouterr().out
+    assert f"demo-facultad/entrada/{respuesta.json()['id']}.mov" in subidas
+    assert len(pendientes(crear_almacen())) == 2
+
+
+def test_los_resultados_no_pueden_ir_al_bucket_de_entrada(aws):
+    with pytest.raises(ValueError, match="bucket de entrada"):
+        AlmacenS3("mismo", "mismo", "demo-facultad/")
+
+
 def test_la_api_muestra_el_resultado_y_redirige_el_video(almacen):
     atender(almacen, CLAVE, procesar_falso)
     cliente = TestClient(api.app)
@@ -108,7 +126,7 @@ def entregar(cola, almacen, cuerpo, resultado=True):
 
 def test_un_aviso_propio_se_atiende_y_se_borra(cola, almacen):
     # La clave llega codificada como URL
-    assert entregar(cola, almacen, aviso("demo-facultad%2Fentrada%2FTESTEO_MVP-prueba.mp4")) == ([CLAVE], 0)
+    assert entregar(cola, almacen, aviso("demo-facultad%2Fentrada%2FTESTEO_MVP-prueba.mov")) == ([CLAVE], 0)
 
 
 def test_si_el_proceso_falla_el_mensaje_no_se_borra(cola, almacen):

@@ -53,7 +53,9 @@ class AlmacenCarpeta:
             parcial.unlink(missing_ok=True)
 
     def subir(self, origen, clave):
+        """Devuelve la clave con la que quedó guardado."""
         self._escribir(clave, lambda parcial: shutil.copyfile(origen, parcial))
+        return clave
 
     def descargar(self, clave, destino):
         shutil.copyfile(self.raiz / clave, destino)

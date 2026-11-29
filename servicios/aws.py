@@ -3,6 +3,9 @@
 Los videos se leen de un bucket y los resultados se escriben en otro. Todo queda bajo un prefijo propio,
 y como videos de entrada solo valen los que empiezan con la marca de prueba, porque esos buckets pueden
 estar en uso por otro sistema.
+
+Los videos de entrada nunca se guardan como .mp4: el bucket de entrada avisa a la cola de otro sistema por
+cada .mp4 nuevo, en cualquier carpeta. Se suben como .mov, que tiene adentro el mismo video.
 """
 import json
 import logging
@@ -43,6 +46,8 @@ class AlmacenS3:
     def __init__(self, bucket_entrada, bucket_salida, prefijo, cliente=None):
         if not prefijo.strip("/"):
             raise ValueError("Falta el prefijo: no se trabaja sobre la raíz de un bucket")
+        if bucket_entrada == bucket_salida:
+            raise ValueError("Los resultados no pueden ir al bucket de entrada: sus .mp4 dispararían avisos")
         self.bucket_entrada, self.bucket_salida = bucket_entrada, bucket_salida
         self.prefijo = prefijo.strip("/") + "/"
         self.s3 = cliente or boto3.client(
@@ -61,10 +66,14 @@ class AlmacenS3:
         return sorted(c for c in claves if not c.endswith("/") and _es_de_prueba(c))
 
     def subir(self, origen, clave):
+        """Devuelve la clave con la que quedó guardado."""
+        if self._donde(clave)["Bucket"] == self.bucket_entrada and clave.lower().endswith(".mp4"):
+            clave = clave[:-len(".mp4")] + ".mov"
         tipo = mimetypes.guess_type(clave)[0] or "application/octet-stream"
         donde = self._donde(clave)
         with _errores_de_aws():
             self.s3.upload_file(str(origen), donde["Bucket"], donde["Key"], ExtraArgs={"ContentType": tipo})
+        return clave
 
     def descargar(self, clave, destino):
         donde = self._donde(clave)
