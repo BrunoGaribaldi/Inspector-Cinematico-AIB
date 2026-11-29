@@ -7,16 +7,17 @@ VISTAS_LATERALES = {"laterali", "laterald"}
 POZO_ILUMINACION = "CAm-24"
 
 
-def cargar_manifiesto():
-    d = pd.read_csv(config.MANIFIESTO)
+def cargar_manifiesto(archivo=None):
+    """El manifiesto del MVP, o el que se pase (por ejemplo config.MANIFIESTO_V2)."""
+    d = pd.read_csv(archivo or config.MANIFIESTO)
     d["fecha_hora"] = pd.to_datetime(d["fecha_hora"], errors="coerce")
     d["ruta"] = d["imagen"].str.replace(config.PREFIJO_ORIGINAL, str(config.DATOS) + "/", regex=False)
     return d
 
 
-def cargar_cajas():
+def cargar_cajas(archivo=None):
     """Una fila por caja anotada: centro y tamano como fraccion de la foto, y de donde salio la caja."""
-    return pd.read_csv(config.CAJAS)
+    return pd.read_csv(archivo or config.CAJAS)
 
 
 def filtrar_alcance(d):

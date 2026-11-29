@@ -1,0 +1,54 @@
+pozo,pozo_fisico,yacimiento,diseno,pintura,fotos,tomas,conjunto_tp,conjunto_v2,conjunto
+A01,A01,canadon-amarillo,lazos,rojo,40,1,train,train,train
+A02,A02+A11+CAm-250,canadon-amarillo,lazos,óxido,40,1,train,train,train
+A03,A03,canadon-amarillo,lazos,rojo,120,3,test,train,train
+A04,A04,canadon-amarillo,lazos,rojo,60,2,train,train,train
+A05,A05,canadon-amarillo,lazos,rojo,80,2,train,val,val
+A06,A06,canadon-amarillo,lazos,óxido,120,2,val,train,train
+A07,A07,canadon-amarillo,lazos,rojo,82,2,train,train,train
+A08,A08,canadon-amarillo,lazos,rojo,80,2,train,val,val
+A09,A09,canadon-amarillo,lazos,rojo,80,2,train,train,train
+A10,A10,canadon-amarillo,lazos,rojo,80,2,val,val,val
+A11,A02+A11+CAm-250,canadon-amarillo,lazos,óxido,80,1,test,train,train
+A12,A12,canadon-amarillo,lazos,rojo,100,2,train,val,val
+CAm-24,CAm-24,canadon-amarillo,lazos,rojo,440,0,no estaba,train,train
+CAm-250,A02+A11+CAm-250,canadon-amarillo,lazos,óxido,40,1,no estaba,train,train
+CAm-31,CAm-31,canadon-amarillo,cilindrico,negro,160,4,no estaba,train,train
+CAm-36,CAm-36,canadon-amarillo,cilindrico,negro,140,5,no estaba,train,train
+E01,E01,estacion-fernandez-oro,lazos,rojo,180,4,train,train,train
+E02,E02,estacion-fernandez-oro,lazos con eslinga negra,rojo,180,4,test,train,train
+E03,E03,estacion-fernandez-oro,lazos,óxido,160,4,train,train,train
+E04,E04,estacion-fernandez-oro,lazos,rojo,120,3,val,train,train
+E05,E05,estacion-fernandez-oro,lazos amarillo,amarillo,100,2,test,train,train
+E06,E06,estacion-fernandez-oro,lazos con eslinga negra,rojo,80,2,train,val,val
+P01,P01,canadon-leon,bloque,óxido,170,4,train,train,train
+P02,P02+P03,canadon-leon,bloque,óxido,100,2,train,train,train
+P03,P02+P03,canadon-leon,bloque,óxido,100,2,test,train,train
+P04,P04,canadon-leon,bloque,óxido,100,2,train,val,val
+P05,P05,canadon-leon,bloque,óxido,40,1,train,train,train
+P06,P06,canadon-leon,bloque,óxido,100,2,train,train,train
+P07,P07+P08,canadon-leon,bloque,óxido,40,1,train,train,train
+P08,P07+P08,canadon-leon,bloque,óxido,40,1,train,train,train
+P09,P09,canadon-leon,bloque,rojo,120,3,train,train,train
+P10,P10,canadon-leon,bloque,óxido,180,3,train,train,train
+P11,P11,canadon-leon,bloque,óxido,140,3,train,train,train
+P12,P12,canadon-leon,bloque,óxido,210,4,test,train,train
+P13,P13+P15,canadon-leon,bloque,óxido,180,4,val,val,val
+P14,P14,canadon-leon,bloque,óxido,40,1,val,train,train
+P15,P13+P15,canadon-leon,bloque,óxido,80,2,train,val,val
+P16,P16,canadon-leon,bloque,óxido,60,1,train,train,train
+P19,P19,canadon-leon,bloque,óxido,200,4,val,train,train
+P20,P20,canadon-leon,bloque,rojo,190,4,train,train,train
+P21,P21,canadon-leon,bloque,rojo,170,4,test,train,train
+P22,P22,canadon-leon,bloque,óxido,170,4,test,val,val
+P23,P23,canadon-leon,bloque,rojo,60,1,train,train,train
+P24,P24,canadon-leon,bloque,rojo,70,1,val,train,train
+P25,P25,canadon-leon,bloque,óxido,90,2,test,train,train
+P26,P26,canadon-leon,bloque,óxido,120,3,train,train,train
+P27,P27,canadon-leon,bloque,óxido,160,4,val,train,train
+CAm-14,CAm-14,canadon-amarillo,cilindrico,,80,4,no estaba,no estaba,train
+CAm-249,CAm-249,canadon-amarillo,lazos,,40,1,no estaba,no estaba,train
+CAm-29,CAm-29,canadon-amarillo,lazos,,40,1,no estaba,no estaba,val
+CAm-7,CAm-7,canadon-amarillo,cilindrico,,80,2,no estaba,no estaba,train
+CL-1845,CL-1845,canadon-leon,bloque,,80,2,no estaba,no estaba,train
+CL-1854,CL-1854,canadon-leon,bloque,,80,2,no estaba,no estaba,val
