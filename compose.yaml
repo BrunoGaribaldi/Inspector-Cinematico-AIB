@@ -13,6 +13,7 @@ x-almacenamiento: &almacenamiento
   AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY:-}
   AWS_SESSION_TOKEN: ${AWS_SESSION_TOKEN:-}
   AWS_DEFAULT_REGION: ${AWS_DEFAULT_REGION:-us-east-2}
+  COLA_DEMO_URL: ${COLA_DEMO_URL:-}  # quien sube un video avisa y el worker lee
   TZ: ${TZ:-America/Argentina/Buenos_Aires}  # los id de las inspecciones llevan la hora local
 
 services:
@@ -27,7 +28,6 @@ services:
     build: { context: ., dockerfile: docker/worker.Dockerfile }
     environment:
       <<: *almacenamiento
-      COLA_DEMO_URL: ${COLA_DEMO_URL:-}
       UMBRAL: ${UMBRAL:-0.77}
       CORREO_USUARIO: ${CORREO_USUARIO:-}
       CORREO_CLAVE: ${CORREO_CLAVE:-}

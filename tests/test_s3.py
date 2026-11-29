@@ -32,6 +32,7 @@ def aws(monkeypatch):
     monkeypatch.setenv("BUCKET_ENTRADA", "videos-de-prueba")
     monkeypatch.setenv("BUCKET_SALIDA", "resultados-de-prueba")
     monkeypatch.delenv("PREFIJO", raising=False)
+    monkeypatch.delenv("COLA_DEMO_URL", raising=False)
     with mock_aws():
         s3 = boto3.client("s3")
         for bucket in ("videos-de-prueba", "resultados-de-prueba"):
@@ -107,6 +108,25 @@ def test_un_fallo_de_s3_da_503(aws, monkeypatch):
 def cola(aws):
     sqs = boto3.client("sqs")
     return sqs, sqs.create_queue(QueueName="demo")["QueueUrl"]
+
+
+def test_con_cola_propia_cada_video_subido_se_anuncia_y_se_procesa(aws, cola, monkeypatch, tmp_path):
+    sqs, url = cola
+    monkeypatch.setenv("COLA_DEMO_URL", url)
+    video = crear_video(tmp_path / "vuelo.mp4", segundos=1)
+    simular_flighthub.main([str(video)])
+    almacen = crear_almacen()
+    almacen.escribir_json("salida/x/estado.json", {})  # los resultados no generan avisos
+    [clave] = pendientes(almacen)
+    atendidas = []
+    recibir_y_atender(sqs, url, almacen, lambda a, c: atendidas.append(c) or True, espera=0)
+    assert atendidas == [clave] and clave.endswith(".mov")
+    assert "Messages" not in sqs.receive_message(QueueUrl=url, WaitTimeSeconds=0, VisibilityTimeout=0)
+
+
+def test_no_se_acepta_una_cola_que_no_sea_de_la_demo(aws):
+    with pytest.raises(ValueError, match="no es de la demo"):
+        AlmacenS3("a", "b", "demo-facultad/", cola="https://sqs.us-east-2.amazonaws.com/1/otra-sqs")
 
 
 def aviso(clave, bucket="videos-de-prueba"):

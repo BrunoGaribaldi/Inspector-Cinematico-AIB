@@ -4,6 +4,9 @@ Los videos se leen de un bucket y los resultados se escriben en otro. Todo queda
 y como videos de entrada solo valen los que empiezan con la marca de prueba, porque esos buckets pueden
 estar en uso por otro sistema.
 
+Con COLA_DEMO_URL, cada video subido se anuncia en esa cola con el mismo formato que un aviso de S3, así
+no hace falta tocar los avisos del bucket. Solo se aceptan colas propias, cuyo nombre empieza con "demo".
+
 Los videos de entrada nunca se guardan como .mp4: el bucket de entrada avisa a la cola de otro sistema por
 cada .mp4 nuevo, en cualquier carpeta. Se suben como .mov, que tiene adentro el mismo video.
 """
@@ -13,7 +16,7 @@ import mimetypes
 import os
 from contextlib import contextmanager
 from pathlib import Path
-from urllib.parse import unquote_plus
+from urllib.parse import quote_plus, unquote_plus
 
 import boto3
 from boto3.exceptions import Boto3Error
@@ -33,6 +36,14 @@ def _es_de_prueba(clave):
     return clave.split("/")[0] != "entrada" or Path(clave).name.startswith(MARCA)
 
 
+def validar_cola(url):
+    """Leer o escribir en la cola de otro sistema le quita o le agrega mensajes."""
+    nombre = url.rstrip("/").rsplit("/", 1)[-1]
+    if not nombre.startswith("demo"):
+        raise ValueError(f"La cola «{nombre}» no es de la demo: su nombre tiene que empezar con «demo»")
+    return url
+
+
 @contextmanager
 def _errores_de_aws():
     """El resto del sistema trata los fallos del almacenamiento como OSError."""
@@ -43,13 +54,14 @@ def _errores_de_aws():
 
 
 class AlmacenS3:
-    def __init__(self, bucket_entrada, bucket_salida, prefijo, cliente=None):
+    def __init__(self, bucket_entrada, bucket_salida, prefijo, cliente=None, cola=None):
         if not prefijo.strip("/"):
             raise ValueError("Falta el prefijo: no se trabaja sobre la raíz de un bucket")
         if bucket_entrada == bucket_salida:
             raise ValueError("Los resultados no pueden ir al bucket de entrada: sus .mp4 dispararían avisos")
         self.bucket_entrada, self.bucket_salida = bucket_entrada, bucket_salida
         self.prefijo = prefijo.strip("/") + "/"
+        self.cola = validar_cola(cola) if cola else None
         self.s3 = cliente or boto3.client(
             "s3", config=Config(signature_version="s3v4", s3={"addressing_style": "virtual"}))
 
@@ -73,6 +85,9 @@ class AlmacenS3:
         donde = self._donde(clave)
         with _errores_de_aws():
             self.s3.upload_file(str(origen), donde["Bucket"], donde["Key"], ExtraArgs={"ContentType": tipo})
+            if self.cola and donde["Bucket"] == self.bucket_entrada:
+                cliente_sqs().send_message(QueueUrl=self.cola, MessageBody=json.dumps({"Records": [{"s3": {
+                    "bucket": {"name": donde["Bucket"]}, "object": {"key": quote_plus(donde["Key"])}}}]}))
         return clave
 
     def descargar(self, clave, destino):
@@ -118,7 +133,7 @@ def crear_almacen_s3():
     if faltan:
         raise ValueError(f"Faltan variables: {', '.join(faltan)}")
     return AlmacenS3(os.environ["BUCKET_ENTRADA"], os.environ["BUCKET_SALIDA"],
-                     os.environ.get("PREFIJO", "demo-facultad/"))
+                     os.environ.get("PREFIJO", "demo-facultad/"), cola=os.environ.get("COLA_DEMO_URL"))
 
 
 def claves_del_mensaje(cuerpo, almacen):

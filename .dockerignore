@@ -4,7 +4,7 @@
 !src/**
 !servicios/**
 !scripts/**
-!models/corridas/yolo26m_1536_b6/weights/best.pt
+!models/corridas/yolo26m_1536_b6_v3/weights/best.pt
 !web/package.json
 !web/package-lock.json
 !web/index.html
