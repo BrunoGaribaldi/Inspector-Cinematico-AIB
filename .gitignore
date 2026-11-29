@@ -79,6 +79,7 @@ data/inspecciones/
 # Dependencias de la web
 node_modules/
 
-# Videos para el simulador de FlightHub: no se suben
+# Videos para el simulador de FlightHub: no se suben, salvo los tres de ejemplo (1080p, sin audio ni telemetría)
 videos/*
 !videos/.gitkeep
+!videos/ejemplo_*.mp4
