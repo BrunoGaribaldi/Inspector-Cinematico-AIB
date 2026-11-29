@@ -1,4 +1,5 @@
 # Flujo de inspección:  docker compose up --build
+# Con una GPU NVIDIA, para que YOLO corra en ella:  docker compose -f compose.yaml -f compose.gpu.yaml up --build
 # Por defecto en modo local. Para usar S3, completar el .env (ver .env.ejemplo).
 name: inspecciones-aib
 
@@ -34,7 +35,6 @@ services:
       WEB_URL: ${WEB_URL:-http://localhost:${WEB_PUERTO:-8090}}
     volumes:
       - datos:/datos
-    gpus: all
 
   web:
     build: { context: ., dockerfile: docker/web.Dockerfile }
