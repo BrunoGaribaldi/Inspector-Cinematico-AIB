@@ -3,7 +3,7 @@
     python -m src.predecir foto.jpg
     python -m src.predecir foto1.jpg foto2.jpg --salida cajas.json
 
-Usa el modelo elegido en 04_evaluacion.ipynb (yolo26m con imgsz 1536) y su umbral de 0,75. Corre en el entorno de
+Usa el modelo final, la versión 3 de 07_modelo_nuevo.ipynb (yolo26m con imgsz 1536), y su umbral de 0,77. Corre en el entorno de
 entrenamiento (requirements-entrenamiento.txt), porque necesita Ultralytics. Si hay una GPU la usa, y si no, corre en
 la CPU. Por cada foto devuelve sus cajas ordenadas de la más confiable a la menos, en píxeles y como fracción de la
 foto. Una foto sin cajas quiere decir que no se encontró el yugo con ese umbral.
@@ -13,9 +13,9 @@ import json
 import sys
 from pathlib import Path
 
-PESOS = Path(__file__).resolve().parents[1] / "models" / "corridas" / "yolo26m_1536_b6" / "weights" / "best.pt"
+PESOS = Path(__file__).resolve().parents[1] / "models" / "corridas" / "yolo26m_1536_b6_v3" / "weights" / "best.pt"
 IMGSZ = 1536
-UMBRAL = 0.75
+UMBRAL = 0.77
 EXTENSIONES = {".jpg", ".jpeg", ".png", ".bmp", ".tif", ".tiff", ".webp"}
 
 
@@ -49,8 +49,8 @@ def leer_argumentos(argv=None):
     parser = argparse.ArgumentParser(prog="python -m src.predecir",
                                      description="Detecta el yugo en fotos de AIB y devuelve las cajas en JSON.")
     parser.add_argument("imagenes", nargs="+", type=Path, help="una o más fotos")
-    parser.add_argument("--pesos", type=Path, default=PESOS, help="modelo a usar (por defecto, el elegido en el cuaderno 4)")
-    parser.add_argument("--umbral", type=float, default=UMBRAL, help="confianza mínima de una caja (por defecto 0,75)")
+    parser.add_argument("--pesos", type=Path, default=PESOS, help="modelo a usar (por defecto, la versión 3 del cuaderno 7)")
+    parser.add_argument("--umbral", type=float, default=UMBRAL, help="confianza mínima de una caja (por defecto 0,77)")
     parser.add_argument("--imgsz", type=int, default=IMGSZ, help="tamaño al que se achica la foto (por defecto 1536)")
     parser.add_argument("--dispositivo", help="'cpu' o el número de la GPU (por defecto, la GPU si hay)")
     parser.add_argument("--salida", type=Path, help="archivo donde guardar el JSON (por defecto, la pantalla)")

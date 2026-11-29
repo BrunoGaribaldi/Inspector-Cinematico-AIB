@@ -1,0 +1,8 @@
+zona,alto,ancho,metodo,ms_mediana,ms_p95,puntaje,x,y
+zona chica,204,168,CPU,0.3482,0.4543,0.3285,17.0,59.0
+zona chica,204,168,GPU con OpenCL,0.3822,0.4471,0.3285,17.0,59.0
+zona chica,204,168,GPU con PyTorch,0.9053,1.167,0.3285,17.0,59.0
+cuadro entero,2160,3840,CPU,140.8447,146.8584,0.8247,2010.0,1232.0
+cuadro entero,2160,3840,GPU con OpenCL,21.6626,23.5424,1.0,3147.0,10.0
+cuadro entero,2160,3840,GPU con PyTorch,11.0699,11.7771,0.8247,2010.0,1232.0
+plantilla,85,88,YOLO,,,0.9487,,

@@ -3,10 +3,10 @@
 Se eligieron con datos de desarrollo (val, CAm-24 y videos enteros de EFO-10, E05 y CAm-34) y quedan congelados: no se
 ajustan mirando los pozos nuevos que se usan para evaluar. Los márgenes en píxeles se probaron en videos 4K y 1080p.
 """
-from src.predecir import UMBRAL
-
 PASO_YOLO = 5  # YOLO corre en 1 de cada 5 cuadros
-UMBRAL_SEMILLA = UMBRAL  # 0,75, el mismo umbral del MVP
+# Elegido en val con la versión 3 (08_hibrido.ipynb, sección 5). 0,3, 0,5 y 0,77 dieron lo mismo y la regla se queda con
+# el más alto, que coincide con el umbral de la versión 3 sola.
+UMBRAL_SEMILLA = 0.77
 CONF_MINIMA_YOLO = 0.01  # una confianza menor se anota como 0 en yolo_conf
 
 PUNTAJE_MINIMO = 0.5  # parecido mínimo con la plantilla para aceptar una posición

@@ -183,3 +183,40 @@ def test_la_regla_de_x_saca_solo_la_corrida_y_no_actua_con_pocas_semillas():
     assert set(candidatas) - set(filtrar_por_x(candidatas, FPS)) == {50}
     pocas = {0: (320, 240, LADO, LADO), 10: (900, 240, LADO, LADO)}
     assert filtrar_por_x(pocas, FPS) == pocas
+
+
+def test_el_detector_con_memoria_repite_sin_volver_a_correr_yolo():
+    from src.notebooks.medir_hibrido import DetectorConMemoria
+
+    class Contador:
+        descripcion = {"pesos": "contador"}
+        llamadas = 0
+
+        def mejor_caja(self, cuadro):
+            self.llamadas += 1
+            return 0.9, (self.llamadas, 0, 10, 10)
+
+    base = Contador()
+    d = DetectorConMemoria(base)
+    d.video("a")
+    primera = [d.mejor_caja(None) for _ in range(3)]
+    d.video("a")
+    segunda = [d.mejor_caja(None) for _ in range(3)]
+    assert primera == segunda and base.llamadas == 3
+    d.video("b")
+    assert d.mejor_caja(None)[1][0] == 4
+
+
+def test_interpolar_va_en_linea_recta_y_no_extrapola():
+    from src.notebooks.medir_hibrido import interpolar
+    cajas = {10: (100.0, 200.0, 40.0, 40.0), 20: (110.0, 300.0, 40.0, 50.0)}
+    assert interpolar(cajas, 10) == cajas[10]
+    assert interpolar(cajas, 15) == pytest.approx((105.0, 250.0, 40.0, 45.0))
+    assert interpolar(cajas, 5) is None and interpolar(cajas, 25) is None
+
+
+def test_el_detector_de_tabla_devuelve_lo_de_cada_paso_en_orden():
+    from src.notebooks.medir_hibrido import DetectorDeTabla
+    por_cuadro = [(k / 100, (k, 0, 1, 1)) for k in range(20)]
+    d = DetectorDeTabla(por_cuadro, 5, {"pesos": "x"})
+    assert [d.mejor_caja(None)[0] for _ in range(4)] == [0.0, 0.05, 0.10, 0.15]

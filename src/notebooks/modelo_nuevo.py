@@ -1,8 +1,11 @@
 """Datos y split del modelo nuevo. Las decisiones están explicadas en 07_modelo_nuevo.ipynb.
 
-El modelo nuevo entrena con los 43 pozos del MVP, CAm-24 y los pozos nuevos de noviembre (CAm-31, CAm-36, CAm-250 y una
-toma nueva de E01). Lee data/raw/manifiesto_v2.csv y data/processed/cajas_v2.csv, que son los archivos del MVP con las
-filas nuevas al final, y el split del MVP para saber dónde estaba cada pozo antes.
+El modelo nuevo (v2) entrena con los 43 pozos del MVP, CAm-24 y los pozos nuevos de noviembre (CAm-31, CAm-36, CAm-250 y
+una toma nueva de E01). Lee data/raw/manifiesto_v2.csv y data/processed/cajas_v2.csv, que son los archivos del MVP con
+las filas nuevas al final, y el split del MVP para saber dónde estaba cada pozo antes.
+
+La versión 3 suma las fotos del test nuevo (manifiesto_v3.csv, cajas_v3.csv y split_v3.csv, que son los del v2 con esas
+filas al final). El test nuevo solo, para medir el MVP y el v2, sale de fotos_test().
 """
 import numpy as np
 import pandas as pd
@@ -14,7 +17,9 @@ GRUPOS = {"A02": "A02+A11+CAm-250", "A11": "A02+A11+CAm-250", "CAm-250": "A02+A1
           "P07": "P07+P08", "P08": "P07+P08", "P13": "P13+P15", "P15": "P13+P15", "P02": "P02+P03", "P03": "P02+P03"}
 # Diseño del yugo, mirando los recortes. Los demás pozos usan el tipo de yugo del MVP.
 DISENO = {"E02": "lazos con eslinga negra", "E06": "lazos con eslinga negra", "E05": "lazos amarillo",
-          "CAm-31": "cilindrico", "CAm-36": "cilindrico"}
+          "CAm-31": "cilindrico", "CAm-36": "cilindrico",
+          # pozos nuevos del test (versión 3)
+          "CAm-7": "cilindrico", "CAm-14": "cilindrico", "CL-1845": "bloque", "CL-1854": "bloque"}
 PINTURA_NUEVOS = {"CAm-24": "rojo", "CAm-31": "negro", "CAm-36": "negro", "CAm-250": "óxido"}
 
 # El split
@@ -28,13 +33,18 @@ ITERACIONES = 200_000
 FOTOS_POR_TOMA_CAM24 = 20
 
 
-def cargar():
+ARCHIVOS = {"v2": (config.MANIFIESTO_V2, config.CAJAS_V2, config.SPLIT_V2),
+            "v3": (config.MANIFIESTO_V3, config.CAJAS_V3, config.SPLIT_V3)}
+
+
+def cargar(version="v2"):
     """Las fotos laterales de las tomas anotadas, con el lado corregido y los atributos que usa el split.
 
     Devuelve (fotos, cajas, registro), donde registro cuenta las fotos que saca la limpieza de las vistas.
     """
-    d = datos.cargar_manifiesto(config.MANIFIESTO_V2)
-    cajas = datos.cargar_cajas(config.CAJAS_V2)
+    manifiesto, archivo_cajas, _ = ARCHIVOS[version]
+    d = datos.cargar_manifiesto(manifiesto)
+    cajas = datos.cargar_cajas(archivo_cajas)
     d["vista"] = d["vista"].replace(datos.CORRECCIONES_VISTA)
     anotadas = set(d.loc[d["imagen"].isin(cajas["imagen"]), "toma_id"])
     laterales = d[d["vista"].isin(datos.VISTAS_LATERALES) & d["toma_id"].isin(anotadas)]
@@ -126,13 +136,25 @@ def balance(a, conjunto):
     return pd.DataFrame(filas)
 
 
-def fotos():
-    """Las fotos que entran al entrenamiento del modelo nuevo, con su conjunto según data/processed/split_v2.csv."""
-    a, _, _ = cargar()
+def fotos(version="v2"):
+    """Las fotos que entran al entrenamiento del modelo nuevo (v2) o de la versión 3, con su conjunto según el split."""
+    a, _, _ = cargar(version)
     b = submuestra_cam24(a)
-    conjunto = pd.read_csv(config.SPLIT_V2, index_col="pozo")["conjunto"]
+    conjunto = pd.read_csv(ARCHIVOS[version][2], index_col="pozo")["conjunto"]
     b["conjunto"] = b["pozo"].map(conjunto)
     return b[b["conjunto"].notna()]
+
+
+def fotos_test(cual="nuevo"):
+    """Las fotos del test nuevo, o con cual="v3" las del test del v3, con el grupo de cada toma (pozo_nuevo o
+    mismo_pozo) y si la carrera es real o simulada con la cámara."""
+    manifiesto, archivo_tomas = {"nuevo": (config.MANIFIESTO_TEST, config.TOMAS_TEST),
+                                 "v3": (config.MANIFIESTO_TEST_V3, config.TOMAS_TEST_V3)}[cual]
+    t = datos.cargar_manifiesto(manifiesto)
+    tomas = pd.read_csv(archivo_tomas, index_col="toma_id")
+    t = t.join(tomas[["grupo", "carrera"]], on="toma_id")
+    t["pozo_fisico"] = t["pozo"].map(GRUPOS).fillna(t["pozo"])
+    return t
 
 
 def fuga(b):

@@ -2,9 +2,11 @@
 
     python -m src.notebooks.entrenamiento --modelo yolo26m.pt --imgsz 1536 --batch 6
     python -m src.notebooks.entrenamiento --modelo yolo26m.pt --imgsz 1536 --batch 6 --modelo-nuevo
+    python -m src.notebooks.entrenamiento --modelo yolo26m.pt --imgsz 1536 --batch 6 --modelo-nuevo --version v3
 
 Para armar el dataset hacen falta data/raw/manifiesto.csv, data/processed/cajas.csv y split.csv, y las fotos
-en AIB_DATOS. El modelo nuevo usa manifiesto_v2.csv, cajas_v2.csv y split_v2.csv (07_modelo_nuevo.ipynb).
+en AIB_DATOS. El modelo nuevo usa manifiesto_v2.csv, cajas_v2.csv y split_v2.csv, y la versión 3 los _v3
+(07_modelo_nuevo.ipynb).
 """
 import argparse
 import os
@@ -66,15 +68,16 @@ def _fotos_mvp():
     return a
 
 
-def armar_dataset(destino=DATASET, modelo_nuevo=False):
+def armar_dataset(destino=DATASET, modelo_nuevo=False, version="v2"):
     """Crea images/ y labels/ por conjunto, con enlaces a las fotos para no duplicarlas, y el data.yaml.
 
     Con modelo_nuevo=True usa las fotos, las cajas y el split del modelo nuevo (07_modelo_nuevo.ipynb), que solo
     tiene train y val. Ahí hay fotos sin caja, con el yugo fuera de cuadro, que llevan la etiqueta vacía.
+    `version` elige entre el modelo nuevo (v2) y la versión 3, que suma las fotos del test nuevo.
     """
     if modelo_nuevo:
         from src.notebooks import modelo_nuevo as mn
-        a, cajas, conjuntos = mn.fotos(), datos.cargar_cajas(config.CAJAS_V2), ["train", "val"]
+        a, cajas, conjuntos = mn.fotos(version), datos.cargar_cajas(mn.ARCHIVOS[version][1]), ["train", "val"]
     else:
         a, cajas, conjuntos = _fotos_mvp(), datos.cargar_cajas(), split.CONJUNTOS
         assert a["imagen"].isin(cajas["imagen"]).all()
@@ -103,11 +106,11 @@ def armar_dataset(destino=DATASET, modelo_nuevo=False):
     return yaml
 
 
-def entrenar(modelo, imgsz, batch, nombre=None, destino=DATASET, modelo_nuevo=False, **cambios):
+def entrenar(modelo, imgsz, batch, nombre=None, destino=DATASET, modelo_nuevo=False, version="v2", **cambios):
     from ultralytics import YOLO  # solo hace falta en la maquina donde se entrena
 
-    yaml = armar_dataset(destino, modelo_nuevo)
-    nombre = nombre or f"{Path(modelo).stem}_{imgsz}_b{batch}{'_v2' if modelo_nuevo else ''}"
+    yaml = armar_dataset(destino, modelo_nuevo, version)
+    nombre = nombre or f"{Path(modelo).stem}_{imgsz}_b{batch}{f'_{version}' if modelo_nuevo else ''}"
     return YOLO(modelo).train(data=str(yaml), imgsz=imgsz, batch=batch, device=0, project=str(CORRIDAS), name=nombre,
                               **{**PARAMETROS, **cambios})
 
@@ -119,6 +122,7 @@ if __name__ == "__main__":
     parser.add_argument("--batch", type=int, default=6)
     parser.add_argument("--nombre")
     parser.add_argument("--modelo-nuevo", action="store_true", help="con los datos y el split del modelo nuevo")
+    parser.add_argument("--version", choices=["v2", "v3"], default="v2", help="con --modelo-nuevo: v2, o v3 que suma el test nuevo")
     args = parser.parse_args()
-    destino = DATASET.with_name("yolo_v2") if args.modelo_nuevo else DATASET
-    entrenar(args.modelo, args.imgsz, args.batch, args.nombre, destino, args.modelo_nuevo)
+    destino = DATASET.with_name(f"yolo_{args.version}") if args.modelo_nuevo else DATASET
+    entrenar(args.modelo, args.imgsz, args.batch, args.nombre, destino, args.modelo_nuevo, args.version)

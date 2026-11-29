@@ -1,0 +1,5 @@
+dispositivo,forma,cuadros,ms_por_cuadro
+NVIDIA GeForce RTX 3070 Ti,YOLO en todos los cuadros,600,22.85
+NVIDIA GeForce RTX 3070 Ti,híbrido,898,14.38
+AMD Ryzen 7 5800X 8-Core Processor,YOLO en todos los cuadros,40,563.65
+AMD Ryzen 7 5800X 8-Core Processor,híbrido,898,145.18
