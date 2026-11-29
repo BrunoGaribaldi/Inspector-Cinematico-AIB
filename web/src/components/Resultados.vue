@@ -53,7 +53,7 @@ const FOTOS = [
     </dl>
 
     <figure v-if="inspeccion.resultado.video">
-      <figcaption>Detección del modelo <small>(los cuadros que analizó)</small></figcaption>
+      <figcaption>Detección del yugo <small>(naranja: YOLO · azul: plantilla)</small></figcaption>
       <video :src="urlVideo(inspeccion.id)" controls loop muted playsinline preload="metadata" />
     </figure>
 
