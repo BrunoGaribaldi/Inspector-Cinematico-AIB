@@ -8,7 +8,7 @@ COPY requirements-entrenamiento.txt requirements-worker.txt ./
 RUN pip install --no-cache-dir -r requirements-worker.txt --extra-index-url https://download.pytorch.org/whl/cu130
 COPY src ./src
 COPY servicios ./servicios
-COPY models/corridas/yolo26m_1536_b6/weights/best.pt ./models/corridas/yolo26m_1536_b6/weights/best.pt
+COPY models/corridas/yolo26m_1536_b6_v3/weights/best.pt ./models/corridas/yolo26m_1536_b6_v3/weights/best.pt
 RUN useradd --uid 1000 --create-home app && mkdir /datos && chown app /datos
 USER app
 # Ultralytics no tiene que enviar estadísticas ni instalar paquetes por su cuenta

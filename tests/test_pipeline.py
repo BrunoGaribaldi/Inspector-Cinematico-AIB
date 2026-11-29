@@ -1,27 +1,34 @@
 import cv2
 import numpy as np
+import pandas as pd
 import pytest
 
 import src.pipeline
+from src.hibrido import COLUMNAS
 from src.pipeline import procesar
-from src.pipeline.deteccion import leer_posiciones
+from src.pipeline.deteccion import COLOR, leer_posiciones
 
 FPS, SPM, CENTRO, AMPLITUD = 30, 6, 240, 100
+# El yugo es un cuadrado claro con textura: claro para que el detector falso lo encuentre, y con textura para que la
+# plantilla del híbrido tenga algo que seguir (en un cuadrado liso matchTemplate da lo mismo en todos lados)
+YUGO = cv2.resize(np.random.default_rng(7).integers(150, 256, (8, 8, 3), np.uint8), (40, 40),
+                  interpolation=cv2.INTER_NEAREST)
 
 
-class Lista(list):
-    def tolist(self):
-        return list(self)
+def altura(i):
+    return CENTRO + AMPLITUD * np.sin(2 * np.pi * SPM / 60 * i / FPS)
 
 
-class ModeloFalso:
-    """Encuentra el cuadrado blanco del video de prueba."""
+class DetectorFalso:
+    """Hace de YOLO: encuentra el cuadrado claro del video de prueba."""
+    descripcion = {"pesos": "falso"}
 
-    def predict(self, cuadro, **_):
+    def mejor_caja(self, cuadro):
         filas, columnas = np.nonzero(cuadro[:, :, 0] > 128)
-        cajas = Lista([[columnas.min(), filas.min(), columnas.max() + 1, filas.max() + 1]] if len(filas) else [])
-        boxes = type("Boxes", (), {"xyxy": cajas, "conf": Lista([0.9] * len(cajas))})
-        return [type("Resultado", (), {"boxes": boxes})]
+        if not len(filas):
+            return 0.0, None
+        x1, y1, x2, y2 = columnas.min(), filas.min(), columnas.max() + 1, filas.max() + 1
+        return 0.9, ((x1 + x2) / 2, (y1 + y2) / 2, x2 - x1, y2 - y1)
 
 
 def crear_video(ruta, segundos=30, con_yugo=True):
@@ -29,8 +36,8 @@ def crear_video(ruta, segundos=30, con_yugo=True):
     for i in range(segundos * FPS):
         cuadro = np.zeros((480, 640, 3), np.uint8)
         if con_yugo:
-            y = int(round(CENTRO + AMPLITUD * np.sin(2 * np.pi * SPM / 60 * i / FPS)))
-            cuadro[y - 20:y + 20, 300:340] = 255
+            y = int(round(altura(i)))
+            cuadro[y - 20:y + 20, 300:340] = YUGO
         escritor.write(cuadro)
     escritor.release()
     return ruta
@@ -38,7 +45,12 @@ def crear_video(ruta, segundos=30, con_yugo=True):
 
 @pytest.fixture(autouse=True)
 def sin_gpu(monkeypatch):
-    monkeypatch.setattr(src.pipeline, "cargar_modelo", ModeloFalso)
+    monkeypatch.setattr(src.pipeline, "cargar_modelo", DetectorFalso)
+
+
+def color_del_borde(cuadro, fila):
+    """El color del borde superior de la caja, en la columna del centro."""
+    return cuadro[int(fila), 320].astype(int)
 
 
 def test_procesar_mide_un_video_y_guarda_los_cuadros(tmp_path):
@@ -51,12 +63,34 @@ def test_procesar_mide_un_video_y_guarda_los_cuadros(tmp_path):
     assert avances == sorted(avances) and avances[-1] > 0.95
     for nombre in ("pms.jpg", "pmi.jpg"):
         assert cv2.imread(str(tmp_path / "salida" / nombre)) is not None
+    assert r["tabla"] == "tabla.csv"
+
+
+def test_hay_una_posicion_por_cuadro_y_queda_en_la_tabla(tmp_path):
+    r = procesar(crear_video(tmp_path / "v.mp4", segundos=10), tmp_path / "salida")
+    tabla = pd.read_csv(tmp_path / "salida" / r["tabla"])
+    assert list(tabla.columns) == [*COLUMNAS, "camara_y"] and len(tabla) == 10 * FPS
+    assert (tabla.estado != "sin_deteccion").all()
+    # YOLO corre en 1 de cada 5 cuadros y la plantilla sigue al yugo en los otros 4
+    assert set(tabla.estado[tabla.cuadro % 5 == 0]) == {"yolo"} and set(tabla.estado[tabla.cuadro % 5 != 0]) == {"plantilla"}
+    assert np.abs(tabla.y - altura(tabla.cuadro)).max() < 2
+    assert (tabla.camara_y == 0).all()
+
+
+def test_el_video_anotado_tiene_todos_los_cuadros_y_un_color_por_detector(tmp_path):
+    r = procesar(crear_video(tmp_path / "v.mp4", segundos=2), tmp_path / "salida")
+    tabla = pd.read_csv(tmp_path / "salida" / r["tabla"])
     anotado = cv2.VideoCapture(str(tmp_path / "salida" / r["video"]))
-    assert anotado.get(cv2.CAP_PROP_FRAME_COUNT) == 30 * FPS / 3
-    assert anotado.get(cv2.CAP_PROP_FPS) == pytest.approx(FPS / 3)  # dura lo mismo que el original
-    azul, verde, rojo = anotado.read()[1][CENTRO - 20, 320].astype(int)  # borde superior de la caja
-    assert rojo > 150 and rojo > azul + 50
+    assert anotado.get(cv2.CAP_PROP_FRAME_COUNT) == 2 * FPS
+    assert anotado.get(cv2.CAP_PROP_FPS) == pytest.approx(FPS)
+    cuadros = [anotado.read()[1] for _ in range(2)]
     anotado.release()
+    for i, estado in enumerate(("yolo", "plantilla")):
+        fila = tabla.iloc[i]
+        assert fila.estado == estado
+        azul, _, rojo = color_del_borde(cuadros[i], fila.y - fila.h / 2)
+        esperado_azul, _, esperado_rojo = COLOR[estado]
+        assert abs(azul - esperado_azul) < 50 and abs(rojo - esperado_rojo) < 50
 
 
 def test_mide_cuanto_se_mueve_la_camara_en_vertical(tmp_path):
@@ -67,8 +101,10 @@ def test_mide_cuanto_se_mueve_la_camara_en_vertical(tmp_path):
         desde = 40 - min(i, 40)  # el fondo baja 1 px por cuadro hasta los 40
         escritor.write(fondo[desde:desde + 480])
     escritor.release()
-    camara = leer_posiciones(tmp_path / "v.mp4", ModeloFalso())["camara_y"]
+    camara = leer_posiciones(tmp_path / "v.mp4", DetectorFalso())["camara_y"]
+    assert len(camara) == 90  # se mide en 1 de cada 3 cuadros y se interpola en el resto
     assert camara[0] == 0 and camara[-1] == pytest.approx(40, abs=2)
+    assert camara[20] == pytest.approx(20, abs=2)
 
 
 def test_un_archivo_que_no_es_video_es_un_error(tmp_path):

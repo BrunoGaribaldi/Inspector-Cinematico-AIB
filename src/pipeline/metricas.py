@@ -1,6 +1,5 @@
 """De la posición vertical del yugo en el tiempo a SPM, carrera, velocidad y aceleración."""
 import numpy as np
-from scipy.ndimage import median_filter
 from scipy.signal import find_peaks, savgol_filter
 
 SEPARACION_MINIMA_S = 3.2  # entre extremos del mismo tipo: admite hasta unos 18 SPM
@@ -105,7 +104,8 @@ def calcular_metricas(t, y, alto, camara_y):
     fps = 1 / np.median(np.diff(t))
     ventana = max(5, int(VENTANA_SUAVIZADO_S * fps) | 1)
     if len(y_tramo) > ventana:
-        y_tramo = savgol_filter(median_filter(y_tramo, size=5, mode="nearest"), ventana, 3)
+        # El híbrido no deja cajas sueltas que haya que filtrar: alcanza con suavizar el temblor de la medición
+        y_tramo = savgol_filter(y_tramo, ventana, 3)
         amplitud = _rango(y_tramo)
         if amplitud < AMPLITUD_MINIMA * alto_tipico:
             avisos.append("No se ve movimiento del yugo: el equipo parece detenido")

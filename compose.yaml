@@ -27,7 +27,7 @@ services:
     environment:
       <<: *almacenamiento
       COLA_DEMO_URL: ${COLA_DEMO_URL:-}
-      UMBRAL: ${UMBRAL:-0.75}
+      UMBRAL: ${UMBRAL:-0.77}
       CORREO_USUARIO: ${CORREO_USUARIO:-}
       CORREO_CLAVE: ${CORREO_CLAVE:-}
       CORREO_PARA: ${CORREO_PARA:-}

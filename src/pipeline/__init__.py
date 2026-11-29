@@ -4,13 +4,16 @@ Para enchufar otro pipeline alcanza con reemplazar esta función respetando la f
 """
 from pathlib import Path
 
+from src.hibrido.parametros import UMBRAL_SEMILLA
 from src.pipeline.deteccion import cargar_modelo, guardar_cuadro, leer_posiciones
 from src.pipeline.metricas import calcular_metricas
-from src.predecir import UMBRAL
 
 
-def procesar(video: Path, salida: Path, umbral: float = UMBRAL, progreso=None) -> dict:
-    """Mide SPM y carrera del yugo y deja pms.jpg, pmi.jpg y video.mp4 (con las detecciones) en `salida`.
+def procesar(video: Path, salida: Path, umbral: float = UMBRAL_SEMILLA, progreso=None) -> dict:
+    """Mide SPM y carrera del yugo y deja pms.jpg, pmi.jpg, video.mp4 (con las detecciones) y tabla.csv (la
+    posición del yugo y de la cámara en cada cuadro) en `salida`.
+
+    `umbral` es la confianza mínima de YOLO para que una detección sea semilla del híbrido.
 
     `progreso`, si se pasa, recibe un número de 0 a 1. Lanza ValueError si el video no se puede leer.
     Si no se detecta el yugo no es un error: el resultado lleva veredicto "no_sirve".
@@ -19,6 +22,7 @@ def procesar(video: Path, salida: Path, umbral: float = UMBRAL, progreso=None) -
     salida = Path(salida)
     salida.mkdir(parents=True, exist_ok=True)
     p = leer_posiciones(video, cargar_modelo(), umbral, progreso=progreso, destino=salida / "video.mp4")
+    p["tabla"].to_csv(salida / "tabla.csv", index=False)
     m = calcular_metricas(p["t"], p["y"], p["alto"], p["camara_y"])
 
     imagenes = {}
@@ -31,4 +35,4 @@ def procesar(video: Path, salida: Path, umbral: float = UMBRAL, progreso=None) -
             guardar_cuadro(video, indice, y, p["cajas"].get(indice), salida / imagenes[nombre])
 
     return {**m, "fps": p["fps"], "duracion_s": p["duracion_s"], "imagenes": imagenes,
-            "video": "video.mp4"}
+            "video": "video.mp4", "tabla": "tabla.csv"}

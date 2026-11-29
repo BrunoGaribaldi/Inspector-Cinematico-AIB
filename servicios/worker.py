@@ -11,15 +11,15 @@ from pathlib import Path
 
 from servicios.almacen import crear_almacen, id_de_entrada
 from servicios.correo import avisar, redactar
+from src.hibrido.parametros import UMBRAL_SEMILLA
 from src.pipeline import cargar_modelo, procesar
-from src.predecir import UMBRAL
 
 ESPERA_S = 2
 ESPERA_S3_S = 10  # revisar S3 tiene costo y demora
 log = logging.getLogger("worker")
 
 
-def atender(almacen, clave, procesar=procesar, umbral=UMBRAL, avisar=avisar):
+def atender(almacen, clave, procesar=procesar, umbral=UMBRAL_SEMILLA, avisar=avisar):
     """Procesa un video. Devuelve False si falló, para que se pueda reintentar.
     Avisa por correo si falla o si el video no sirve."""
     id_ = id_de_entrada(clave)
@@ -49,7 +49,7 @@ def atender(almacen, clave, procesar=procesar, umbral=UMBRAL, avisar=avisar):
             almacen.descargar(clave, video)
             fotos = Path(temporal) / "salida"
             resultado = procesar(video, fotos, umbral=umbral, progreso=progreso)
-            for nombre in (*resultado["imagenes"].values(), resultado.get("video")):
+            for nombre in (*resultado["imagenes"].values(), resultado.get("video"), resultado.get("tabla")):
                 if nombre:
                     almacen.subir(fotos / nombre, f"{salida}/{nombre}")
         # Va último: su presencia marca la inspección como lista
@@ -76,7 +76,7 @@ def pendientes(almacen):
 def main():
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
     almacen = crear_almacen()
-    umbral = float(os.environ.get("UMBRAL", UMBRAL))
+    umbral = float(os.environ.get("UMBRAL", UMBRAL_SEMILLA))
     cargar_modelo()
     # Variable propia a propósito: leer una cola que usa otro sistema le quita sus mensajes
     cola = os.environ.get("COLA_DEMO_URL")

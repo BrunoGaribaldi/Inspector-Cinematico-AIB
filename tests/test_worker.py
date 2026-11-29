@@ -4,7 +4,7 @@ import src.pipeline
 from scripts import simular_flighthub
 from servicios.almacen import AlmacenCarpeta, id_de_entrada
 from servicios.worker import atender, pendientes
-from tests.test_pipeline import SPM, ModeloFalso, crear_video
+from tests.test_pipeline import SPM, DetectorFalso, crear_video
 
 CLAVE = "entrada/prueba.mp4"
 
@@ -20,8 +20,9 @@ def procesar_falso(video, salida, umbral, progreso):
     salida.mkdir()
     (salida / "pms.jpg").write_bytes(b"foto")
     (salida / "video.mp4").write_bytes(b"video anotado")
+    (salida / "tabla.csv").write_text("cuadro,t\n")
     progreso(0.5)
-    return {"spm": 6.0, "imagenes": {"pms": "pms.jpg", "pmi": None}, "video": "video.mp4"}
+    return {"spm": 6.0, "imagenes": {"pms": "pms.jpg", "pmi": None}, "video": "video.mp4", "tabla": "tabla.csv"}
 
 
 def test_un_video_nuevo_queda_procesado_y_deja_de_estar_pendiente(almacen):
@@ -30,15 +31,17 @@ def test_un_video_nuevo_queda_procesado_y_deja_de_estar_pendiente(almacen):
     assert almacen.leer_json("salida/prueba/resultado.json")["spm"] == 6.0
     assert almacen.leer_bytes("salida/prueba/pms.jpg") == b"foto"
     assert almacen.leer_bytes("salida/prueba/video.mp4") == b"video anotado"
+    assert almacen.leer_bytes("salida/prueba/tabla.csv") == b"cuadro,t\n"
     assert pendientes(almacen) == []
 
 
 def test_con_el_pipeline_real_y_un_modelo_falso_llega_el_spm(almacen, monkeypatch):
-    monkeypatch.setattr(src.pipeline, "cargar_modelo", ModeloFalso)
+    monkeypatch.setattr(src.pipeline, "cargar_modelo", DetectorFalso)
     assert atender(almacen, CLAVE)
     resultado = almacen.leer_json("salida/prueba/resultado.json")
     assert resultado["spm"] == pytest.approx(SPM, rel=0.02)
     assert almacen.leer_bytes("salida/prueba/pmi.jpg")
+    assert almacen.leer_bytes("salida/prueba/tabla.csv")
 
 
 def test_un_mensaje_repetido_no_vuelve_a_procesar(almacen):

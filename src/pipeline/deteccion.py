@@ -1,23 +1,31 @@
-"""Recorre un video y anota dónde está el yugo en cada cuadro procesado."""
+"""Recorre un video y anota dónde está el yugo en cada cuadro.
+
+La detección es la del híbrido (src/hibrido, 08_hibrido.ipynb): YOLO busca el yugo en 1 de cada 5 cuadros y
+matchTemplate lo sigue en los demás, así que hay una posición por cuadro. Después una tercera lectura del video mide
+cuánto se movió la cámara y arma el video con las cajas dibujadas.
+"""
 import subprocess
 from functools import lru_cache
 
 import cv2
 import numpy as np
 
-from src.predecir import IMGSZ, PESOS, UMBRAL, cajas_a_dict
+from src.hibrido import detectar
+from src.hibrido import parametros as P
 
-PASO = 3  # 1 de cada 3 cuadros: unos 10 por segundo a 30 fps
+PASO_CAMARA = 3  # la cámara se mide en 1 de cada 3 cuadros y en el resto se interpola
 ANCHO_IMAGEN = 1920
 ANCHO_FONDO = 960  # para medir el movimiento de la cámara alcanza con la imagen achicada
 ANCHO_VIDEO = 1280
-COLOR_CAJA = (61, 179, 242)
+COLOR = {"yolo": (61, 179, 242), "plantilla": (230, 140, 40)}  # naranja si la encontró YOLO, azul si la plantilla
+NOMBRE = {"yolo": "YOLO", "plantilla": "plantilla"}
+PARTE_HIBRIDO = 0.75  # del avance informado: el híbrido lee el video dos veces y corre YOLO
 
 
 @lru_cache(maxsize=1)
 def cargar_modelo():
-    from ultralytics import YOLO
-    return YOLO(str(PESOS))
+    from src.hibrido.yolo import DetectorYolo
+    return DetectorYolo()
 
 
 def _abrir(video):
@@ -27,6 +35,21 @@ def _abrir(video):
         cap.release()
         raise ValueError("No se puede leer el video")
     return cap, fps
+
+
+def _parte(progreso, desde, peso):
+    """El avance de una etapa, de 0 a 1, llevado al tramo que le toca del avance total."""
+    return (lambda f: progreso(min(1.0, desde + peso * f))) if progreso else None
+
+
+def _cajas(tabla):
+    """{cuadro: caja} de los cuadros con detección. La caja va por sus esquinas, con la confianza de YOLO o el
+    puntaje de la plantilla según quién la encontró."""
+    con = tabla[tabla["estado"] != "sin_deteccion"]
+    confianza = con["yolo_conf"].where(con["estado"] == "yolo", con["plantilla_puntaje"])
+    return {int(r.cuadro): {"x1": float(r.x - r.w / 2), "y1": float(r.y - r.h / 2), "x2": float(r.x + r.w / 2),
+                            "y2": float(r.y + r.h / 2), "confianza": float(c), "estado": r.estado}
+            for r, c in zip(con.itertuples(), confianza)}
 
 
 def _desplazamiento_vertical(anterior, actual, sin_mirar):
@@ -53,67 +76,78 @@ def _codificador(destino, ancho, alto, fps):
         stdin=subprocess.PIPE)
 
 
-def _anotar(cuadro, cajas):
-    """El cuadro achicado y con las detecciones dibujadas."""
+def _anotar(cuadro, caja):
+    """El cuadro achicado y con la caja del yugo, si hubo, en el color de quien la encontró."""
     factor = min(1.0, ANCHO_VIDEO / cuadro.shape[1])
     ancho, alto = (int(lado * factor) // 2 * 2 for lado in (cuadro.shape[1], cuadro.shape[0]))  # H.264 pide pares
     chico = cv2.resize(cuadro, (ancho, alto), interpolation=cv2.INTER_AREA)
-    for c in cajas:
-        x1, y1, x2, y2 = (int(c[k] * factor) for k in ("x1", "y1", "x2", "y2"))
-        cv2.rectangle(chico, (x1, y1), (x2, y2), COLOR_CAJA, 2)
-        cv2.putText(chico, f"yugo {c['confianza']:.2f}", (x1, max(20, y1 - 8)), cv2.FONT_HERSHEY_SIMPLEX,
-                    0.7, COLOR_CAJA, 2, cv2.LINE_AA)
+    if caja:
+        color = COLOR[caja["estado"]]
+        x1, y1, x2, y2 = (int(caja[k] * factor) for k in ("x1", "y1", "x2", "y2"))
+        cv2.rectangle(chico, (x1, y1), (x2, y2), color, 2)
+        texto = f"{NOMBRE[caja['estado']]} {caja['confianza']:.2f}".replace(".", ",")
+        cv2.putText(chico, texto, (x1, max(20, y1 - 8)), cv2.FONT_HERSHEY_SIMPLEX, 0.7, color, 2, cv2.LINE_AA)
     return chico
 
 
-def leer_posiciones(video, modelo, umbral=UMBRAL, paso=PASO, progreso=None, destino=None):
-    """Por cada cuadro procesado: tiempo, y alto de la caja más confiable (NaN si no hubo) y
-    desplazamiento vertical acumulado del fondo. Con `destino`, además guarda ahí esos cuadros
-    como video, con las cajas dibujadas."""
-    cap, fps = _abrir(video)
+def _tercera_lectura(video, n, fps, cajas, destino, informar):
+    """Mide la cámara en 1 de cada PASO_CAMARA cuadros y, con `destino`, guarda el video anotado con todos los
+    cuadros. Devuelve el desplazamiento vertical acumulado del fondo en cada cuadro."""
+    cap, _ = _abrir(video)
     codificador = None
-    total = cap.get(cv2.CAP_PROP_FRAME_COUNT)
-    filas, cajas = [], {}
-    anterior, camara, yugo = None, 0.0, []
+    medidos, camara = [], []
+    anterior, acumulado, yugo = None, 0.0, []
     i = 0
-    while cap.grab():
-        if i % paso == 0:
+    while i < n and cap.grab():
+        mide = i % PASO_CAMARA == 0
+        if mide or destino:
             ok, cuadro = cap.retrieve()
             if not ok:
                 break
-            [r] = modelo.predict(cuadro, imgsz=IMGSZ, conf=umbral, verbose=False)
-            alto_img, ancho_img = cuadro.shape[:2]
-            detectadas = cajas_a_dict(video, ancho_img, alto_img,
-                                      r.boxes.xyxy.tolist(), r.boxes.conf.tolist())["cajas"]
-            factor = ANCHO_FONDO / ancho_img
+        if mide:
+            factor = ANCHO_FONDO / cuadro.shape[1]
             fondo = cv2.cvtColor(cv2.resize(cuadro, None, fx=factor, fy=factor), cv2.COLOR_BGR2GRAY)
             if anterior is not None:
-                camara += _desplazamiento_vertical(anterior, fondo, yugo) / factor
+                acumulado += _desplazamiento_vertical(anterior, fondo, yugo) / factor
             anterior = fondo
-            yugo = [[c[k] * factor for k in ("x1", "y1", "x2", "y2")] for c in detectadas[:1]]
-            if detectadas:
-                c = cajas[i] = detectadas[0]
-                filas.append((i / fps, (c["y1"] + c["y2"]) / 2, c["y2"] - c["y1"], camara))
-            else:
-                filas.append((i / fps, np.nan, np.nan, camara))
-            if destino:
-                anotado = _anotar(cuadro, detectadas)
-                if codificador is None:
-                    codificador = _codificador(destino, anotado.shape[1], anotado.shape[0], fps / paso)
-                codificador.stdin.write(anotado.tobytes())
-            if progreso and total > 0:
-                progreso(min(1.0, (i + 1) / total))
+            # la caja que se tapa es la del cuadro anterior, que es donde se buscan los puntos del fondo
+            caja = cajas.get(i)
+            yugo = [[caja[k] * factor for k in ("x1", "y1", "x2", "y2")]] if caja else []
+            medidos.append(i)
+            camara.append(acumulado)
+        if destino:
+            anotado = _anotar(cuadro, cajas.get(i))
+            if codificador is None:
+                codificador = _codificador(destino, anotado.shape[1], anotado.shape[0], fps)
+            codificador.stdin.write(anotado.tobytes())
+        if informar:
+            informar((i + 1) / n)
         i += 1
     cap.release()
     if codificador:
         codificador.stdin.close()
         if codificador.wait() != 0:
             raise OSError(f"ffmpeg no pudo guardar {destino}")
-    if not filas:
+    return np.interp(np.arange(n), medidos, camara)
+
+
+def leer_posiciones(video, detector, umbral=P.UMBRAL_SEMILLA, progreso=None, destino=None):
+    """Una fila por cuadro: tiempo, y y alto de la caja del yugo (NaN si no hubo) y desplazamiento vertical
+    acumulado del fondo. Con `destino`, además guarda ahí el video con las cajas dibujadas.
+
+    `detector` es el de cargar_modelo(), o uno falso en los tests, con `mejor_caja(cuadro)`. `umbral` es la
+    confianza mínima de YOLO para que una detección sea semilla del híbrido. También devuelve la tabla del híbrido,
+    con una columna más para la cámara.
+    """
+    tabla, datos = detectar(video, _parte(progreso, 0, PARTE_HIBRIDO), umbral, detector)
+    n, fps = datos["cuadros"], datos["fps"]
+    if not n:
         raise ValueError("El video no tiene cuadros")
-    t, y, alto, camara_y = np.array(filas).T
-    return {"t": t, "y": y, "alto": alto, "camara_y": camara_y, "cajas": cajas, "fps": fps,
-            "duracion_s": i / fps}
+    cajas = _cajas(tabla)
+    camara_y = _tercera_lectura(video, n, fps, cajas, destino, _parte(progreso, PARTE_HIBRIDO, 1 - PARTE_HIBRIDO))
+    tabla["camara_y"] = np.round(camara_y, 2)
+    return {"t": tabla["t"].to_numpy(float), "y": tabla["y"].to_numpy(float), "alto": tabla["h"].to_numpy(float),
+            "camara_y": camara_y, "cajas": cajas, "fps": fps, "duracion_s": n / fps, "tabla": tabla}
 
 
 def guardar_cuadro(video, indice, y, caja, destino):
@@ -129,7 +163,7 @@ def guardar_cuadro(video, indice, y, caja, destino):
     grosor = max(2, cuadro.shape[1] // 800)
     if caja:
         cv2.rectangle(cuadro, (int(caja["x1"]), int(caja["y1"])), (int(caja["x2"]), int(caja["y2"])),
-                      COLOR_CAJA, grosor)
+                      COLOR[caja["estado"]], grosor)
     cv2.line(cuadro, (0, int(y)), (cuadro.shape[1], int(y)), (47, 50, 215), grosor)
     if cuadro.shape[1] > ANCHO_IMAGEN:
         factor = ANCHO_IMAGEN / cuadro.shape[1]
