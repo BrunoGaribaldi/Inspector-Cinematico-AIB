@@ -1,7 +1,8 @@
 """S3 como almacenamiento y SQS como aviso de que llegó un video.
 
 Los videos se leen de un bucket y los resultados se escriben en otro. Todo queda bajo un prefijo propio,
-porque esos buckets pueden estar en uso por otro sistema.
+y como videos de entrada solo valen los que empiezan con la marca de prueba, porque esos buckets pueden
+estar en uso por otro sistema.
 """
 import json
 import logging
@@ -16,10 +17,17 @@ from boto3.exceptions import Boto3Error
 from botocore.config import Config
 from botocore.exceptions import BotoCoreError, ClientError
 
+from servicios.almacen import MARCA
+
 ESPERA_SQS_S = 20  # long polling
 VISIBILIDAD_S = 600  # el mensaje queda oculto mientras se procesa
 ENLACE_VALIDO_S = 3600
 log = logging.getLogger("worker")
+
+
+def _es_de_prueba(clave):
+    """False para un video de entrada que no lleva la marca. El resto de las claves las escribe el sistema."""
+    return clave.split("/")[0] != "entrada" or Path(clave).name.startswith(MARCA)
 
 
 @contextmanager
@@ -50,7 +58,7 @@ class AlmacenS3:
             paginas = self.s3.get_paginator("list_objects_v2").paginate(
                 Bucket=donde["Bucket"], Prefix=donde["Key"] + "/")
             claves = [o["Key"][len(self.prefijo):] for p in paginas for o in p.get("Contents", [])]
-        return sorted(c for c in claves if not c.endswith("/"))
+        return sorted(c for c in claves if not c.endswith("/") and _es_de_prueba(c))
 
     def subir(self, origen, clave):
         tipo = mimetypes.guess_type(clave)[0] or "application/octet-stream"
@@ -105,13 +113,15 @@ def crear_almacen_s3():
 
 
 def claves_del_mensaje(cuerpo, almacen):
-    """Las claves propias de un aviso de S3. Las de otros buckets o fuera del prefijo no se devuelven."""
+    """Las claves propias de un aviso de S3. Las de otros buckets, fuera del prefijo o sin la marca de prueba
+    no se devuelven."""
     claves = []
     for registro in json.loads(cuerpo).get("Records", []):
         bucket = registro["s3"]["bucket"]["name"]
         clave = unquote_plus(registro["s3"]["object"]["key"])  # S3 la manda codificada como URL
-        if bucket == almacen.bucket_entrada and clave.startswith(almacen.prefijo):
-            claves.append(clave[len(almacen.prefijo):])
+        propia = clave[len(almacen.prefijo):]
+        if bucket == almacen.bucket_entrada and clave.startswith(almacen.prefijo) and _es_de_prueba(propia):
+            claves.append(propia)
     return claves
 
 

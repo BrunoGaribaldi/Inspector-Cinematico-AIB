@@ -18,7 +18,7 @@ from tests.test_pipeline import crear_video
 from tests.test_worker import procesar_falso
 
 REGION = "us-east-2"
-CLAVE = "entrada/prueba.mp4"
+CLAVE = "entrada/TESTEO_MVP-prueba.mp4"
 
 
 @pytest.fixture
@@ -51,13 +51,16 @@ def claves(s3, bucket):
 
 def test_todo_queda_bajo_el_prefijo_y_cada_cosa_en_su_bucket(aws, almacen):
     aws.put_object(Bucket="videos-de-prueba", Key="entrada/ajeno.mp4", Body=b"de otro sistema")
+    # Aun dentro del prefijo, sin la marca no se toma
+    aws.put_object(Bucket="videos-de-prueba", Key="demo-facultad/entrada/DJI_real.mp4", Body=b"sin marca")
     assert pendientes(almacen) == [CLAVE]
     assert atender(almacen, CLAVE, procesar_falso)
     assert pendientes(almacen) == []
-    assert sorted(claves(aws, "videos-de-prueba")) == ["demo-facultad/" + CLAVE, "entrada/ajeno.mp4"]
-    assert all(c.startswith("demo-facultad/salida/prueba/") for c in claves(aws, "resultados-de-prueba"))
-    assert almacen.leer_json("salida/prueba/resultado.json")["spm"] == 6.0
-    assert almacen.leer_bytes("salida/prueba/pmi.jpg") is None
+    assert sorted(claves(aws, "videos-de-prueba")) == [
+        "demo-facultad/entrada/DJI_real.mp4", "demo-facultad/" + CLAVE, "entrada/ajeno.mp4"]
+    assert all(c.startswith("demo-facultad/salida/TESTEO_MVP-prueba/") for c in claves(aws, "resultados-de-prueba"))
+    assert almacen.leer_json("salida/TESTEO_MVP-prueba/resultado.json")["spm"] == 6.0
+    assert almacen.leer_bytes("salida/TESTEO_MVP-prueba/pmi.jpg") is None
 
 
 def test_no_se_puede_usar_la_raiz_de_un_bucket(aws):
@@ -68,11 +71,11 @@ def test_no_se_puede_usar_la_raiz_de_un_bucket(aws):
 def test_la_api_muestra_el_resultado_y_redirige_el_video(almacen):
     atender(almacen, CLAVE, procesar_falso)
     cliente = TestClient(api.app)
-    assert cliente.get("/api/inspecciones/prueba").json()["estado"] == "listo"
-    respuesta = cliente.get("/api/inspecciones/prueba/video", follow_redirects=False)
+    assert cliente.get("/api/inspecciones/TESTEO_MVP-prueba").json()["estado"] == "listo"
+    respuesta = cliente.get("/api/inspecciones/TESTEO_MVP-prueba/video", follow_redirects=False)
     assert respuesta.status_code == 307
     destino = respuesta.headers["location"]
-    assert "resultados-de-prueba.s3" in destino and "demo-facultad/salida/prueba/video.mp4" in destino
+    assert "resultados-de-prueba.s3" in destino and "demo-facultad/salida/TESTEO_MVP-prueba/video.mp4" in destino
     assert "X-Amz-Signature" in destino
 
 
@@ -105,7 +108,7 @@ def entregar(cola, almacen, cuerpo, resultado=True):
 
 def test_un_aviso_propio_se_atiende_y_se_borra(cola, almacen):
     # La clave llega codificada como URL
-    assert entregar(cola, almacen, aviso("demo-facultad%2Fentrada%2Fprueba.mp4")) == ([CLAVE], 0)
+    assert entregar(cola, almacen, aviso("demo-facultad%2Fentrada%2FTESTEO_MVP-prueba.mp4")) == ([CLAVE], 0)
 
 
 def test_si_el_proceso_falla_el_mensaje_no_se_borra(cola, almacen):
@@ -113,7 +116,8 @@ def test_si_el_proceso_falla_el_mensaje_no_se_borra(cola, almacen):
 
 
 @pytest.mark.parametrize("cuerpo", [
-    aviso("entrada/ajeno.mp4"), aviso("demo-facultad/entrada/v.mp4", bucket="otro"),
+    aviso("entrada/ajeno.mp4"), aviso("demo-facultad/entrada/TESTEO_MVP-v.mp4", bucket="otro"),
+    aviso("demo-facultad/entrada/DJI_real.mp4"),
     "no es json", '{"Message": "envuelto por otro servicio"}', "[1]",
 ])
 def test_un_mensaje_ajeno_no_se_atiende_ni_se_borra(cola, almacen, cuerpo):

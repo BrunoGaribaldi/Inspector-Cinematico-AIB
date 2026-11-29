@@ -15,11 +15,13 @@ from pathlib import Path
 
 EXTENSIONES = {".mp4", ".mov", ".avi", ".mkv"}
 ID_VALIDO = re.compile(r"[A-Za-z0-9_-]{1,100}")
+# Con S3 solo se procesan los videos con este nombre: los buckets pueden tener videos de otro sistema
+MARCA = "TESTEO_MVP"
 
 
 def nueva_clave_entrada(extension):
-    """Empieza con la fecha para que las inspecciones queden ordenadas."""
-    return f"entrada/{datetime.now():%Y%m%d-%H%M%S}-{uuid.uuid4().hex[:6]}{extension.lower()}"
+    """La marca y la fecha, para que las inspecciones queden ordenadas."""
+    return f"entrada/{MARCA}-{datetime.now():%Y%m%d-%H%M%S}-{uuid.uuid4().hex[:6]}{extension.lower()}"
 
 
 def id_de_entrada(clave):

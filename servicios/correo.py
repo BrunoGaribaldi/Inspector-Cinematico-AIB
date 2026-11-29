@@ -21,8 +21,8 @@ log = logging.getLogger("worker")
 
 
 def _fecha(id_):
-    """Los id empiezan con la fecha y la hora en que llegó el video: 20261126-103000-4a3f01."""
-    m = re.match(r"\d{8}-\d{6}", id_)
+    """Los id llevan la fecha y la hora en que llegó el video: TESTEO_MVP-20261126-103000-4a3f01."""
+    m = re.search(r"\d{8}-\d{6}", id_)
     try:
         return f"{datetime.strptime(m.group(), '%Y%m%d-%H%M%S'):%d/%m/%Y %H:%M}" if m else None
     except ValueError:

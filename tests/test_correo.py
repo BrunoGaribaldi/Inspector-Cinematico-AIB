@@ -94,12 +94,12 @@ def test_el_worker_avisa_si_falla_el_procesamiento(tmp_path):
 def test_el_aviso_lleva_fecha_datos_y_enlace(servidor, monkeypatch):
     monkeypatch.setenv("WEB_URL", "http://web.ejemplo:8090/")
     resultado = {"duracion_s": 62.4, "cuadros_detectados_pct": 12.0}
-    assert correo.avisar(*correo.redactar("20261126-103000-4a3f01", ["motivo <raro>"], resultado))
+    assert correo.avisar(*correo.redactar("TESTEO_MVP-20261126-103000-4a3f01", ["motivo <raro>"], resultado))
     [m] = servidor.enviados
     assert "26/11/2026 10:30" in m["Subject"]
     texto = m.get_body(("plain",)).get_content()
     html = m.get_body(("html",)).get_content()
-    enlace = "http://web.ejemplo:8090/?inspeccion=20261126-103000-4a3f01"
+    enlace = "http://web.ejemplo:8090/?inspeccion=TESTEO_MVP-20261126-103000-4a3f01"
     assert enlace in texto and enlace in html
     assert "62 s" in texto and "12 %" in texto
     assert "motivo &lt;raro&gt;" in html and "<raro>" not in html
