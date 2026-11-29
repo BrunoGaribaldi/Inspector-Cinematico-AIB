@@ -3,6 +3,9 @@
     python -m src.notebooks.evaluacion --pesos models/corridas/yolo26m_1536_b6/weights/best.pt --imgsz 1536 --conjunto val
 
 El conjunto es train, val o test del split, o cam24: las 18 tomas de CAm-24 anotadas aparte, que no entran en el split.
+val_v2 es el val del modelo nuevo y nuevas_v2 son las fotos que se sacaron para el modelo nuevo de los pozos que el
+MVP no conocía. test_nuevo son las fotos de los videos de noviembre que no usaron ni el MVP ni el v2, val_v3 es el val
+de la versión 3 y test_v3 son los videos del 28/11 con los que se prueba la versión 3 (07_modelo_nuevo.ipynb).
 Guarda en models/predicciones/ dos archivos: una fila por caja predicha, con el centro y el tamano como fraccion
 de la foto igual que cajas.csv, y el mAP50 y el mAP50-95 que da la validacion de Ultralytics sobre el mismo conjunto.
 Predecir necesita el entorno de requirements-entrenamiento.txt, el mismo del entrenamiento: con otra version de
@@ -18,7 +21,11 @@ import pandas as pd
 from src.notebooks import anotacion, config, datos
 
 PREDICCIONES = config.RAIZ / "models" / "predicciones"
-CONJUNTOS = ["train", "val", "test", "cam24"]
+CONJUNTOS = ["train", "val", "test", "cam24", "val_v2", "nuevas_v2", "test_nuevo", "val_v3", "test_v3"]
+CONJUNTOS_V2 = ("val_v2", "nuevas_v2")
+# Los conjuntos que no salen del split del MVP, y el archivo de cajas de cada uno
+CAJAS_APARTE = {"cam24": config.CAJAS, "val_v2": config.CAJAS_V2, "nuevas_v2": config.CAJAS_V2,
+                "test_nuevo": config.CAJAS_TEST, "val_v3": config.CAJAS_V3, "test_v3": config.CAJAS_TEST_V3}
 # Como la validacion de YOLO: se guardan casi todas las cajas, para poder recorrer cualquier umbral despues
 CONF_MINIMA = 0.001
 UMBRAL_IOU = 0.5
@@ -26,7 +33,22 @@ ALTO_SOBRE_ANCHO = 9 / 16  # todas las fotos son 3840x2160 o 1920x1080
 
 
 def fotos_del_conjunto(conjunto):
-    """Las fotos del alcance limpio que el split pone en `conjunto`, o las de CAm-24 que se anotaron."""
+    """Las fotos del alcance limpio que el split pone en `conjunto`, o las de CAm-24 que se anotaron, o las de los
+    conjuntos del modelo nuevo."""
+    if conjunto in ("test_nuevo", "val_v3", "test_v3"):
+        from src.notebooks import modelo_nuevo
+        if conjunto == "test_nuevo":
+            return modelo_nuevo.fotos_test()
+        if conjunto == "test_v3":
+            return modelo_nuevo.fotos_test("v3")
+        f = modelo_nuevo.fotos("v3")
+        return f[f["conjunto"] == "val"]
+    if conjunto in CONJUNTOS_V2:
+        from src.notebooks import modelo_nuevo
+        f = modelo_nuevo.fotos()
+        if conjunto == "nuevas_v2":
+            return f[f["imagen"].str.contains("/nuevos videos/capturas/", regex=False)]
+        return f[f["conjunto"] == "val"]
     d = datos.corregir_manifiesto(datos.cargar_manifiesto())
     if conjunto == "cam24":
         inicios = {inicio for par in anotacion.VUELOS_CAM24.values() for inicio in par}
@@ -63,8 +85,8 @@ def validar_con_yolo(pesos, imgsz, conjunto, lote=4, media_precision=False):
     from src.notebooks import entrenamiento
 
     with tempfile.TemporaryDirectory() as carpeta:
-        if conjunto == "cam24":
-            yaml, conjunto = armar_cam24(carpeta), "val"
+        if conjunto in CAJAS_APARTE:
+            yaml, conjunto = armar_cam24(carpeta, conjunto), "val"
         else:
             yaml = entrenamiento.armar_dataset(carpeta)
         m = YOLO(pesos).val(data=str(yaml), imgsz=imgsz, batch=lote, workers=2, split=conjunto, half=media_precision, plots=False,
@@ -72,16 +94,17 @@ def validar_con_yolo(pesos, imgsz, conjunto, lote=4, media_precision=False):
         return {"mAP50": m.box.map50, "mAP50-95": m.box.map}
 
 
-def armar_cam24(destino):
-    """CAm-24 en el formato de YOLO, como si fuera validacion. Una foto sin caja lleva la etiqueta vacia (foto de fondo)."""
+def armar_cam24(destino, conjunto="cam24"):
+    """CAm-24, o un conjunto del modelo nuevo, en el formato de YOLO como si fuera validacion. Una foto sin caja lleva
+    la etiqueta vacia (foto de fondo)."""
     from src.notebooks import entrenamiento
 
     destino = Path(destino)
-    cajas = datos.cargar_cajas()
+    cajas = datos.cargar_cajas(CAJAS_APARTE[conjunto])
     por_foto = {imagen: g for imagen, g in cajas.groupby("imagen")}
     (destino / "images" / "val").mkdir(parents=True)
     (destino / "labels" / "val").mkdir(parents=True)
-    for r in fotos_del_conjunto("cam24").itertuples():
+    for r in fotos_del_conjunto(conjunto).itertuples():
         nombre = Path(r.ruta).name
         (destino / "images" / "val" / nombre).symlink_to(r.ruta)
         lineas = entrenamiento.lineas_de_etiqueta(por_foto[r.imagen]) if r.imagen in por_foto else []

@@ -1,9 +1,12 @@
 """Arma el dataset en el formato de YOLO y entrena. Las decisiones estan explicadas en 03_entrenamiento.ipynb.
 
     python -m src.notebooks.entrenamiento --modelo yolo26m.pt --imgsz 1536 --batch 6
+    python -m src.notebooks.entrenamiento --modelo yolo26m.pt --imgsz 1536 --batch 6 --modelo-nuevo
+    python -m src.notebooks.entrenamiento --modelo yolo26m.pt --imgsz 1536 --batch 6 --modelo-nuevo --version v3
 
 Para armar el dataset hacen falta data/raw/manifiesto.csv, data/processed/cajas.csv y split.csv, y las fotos
-en AIB_DATOS.
+en AIB_DATOS. El modelo nuevo usa manifiesto_v2.csv, cajas_v2.csv y split_v2.csv, y la versión 3 los _v3
+(07_modelo_nuevo.ipynb).
 """
 import argparse
 import os
@@ -56,22 +59,36 @@ def lineas_de_etiqueta(cajas):
     return [f"0 {r.cx:.6f} {r.cy:.6f} {r.w:.6f} {r.h:.6f}" for r in cajas.itertuples()]
 
 
-def armar_dataset(destino=DATASET):
-    """Crea images/ y labels/ por conjunto, con enlaces a las fotos para no duplicarlas, y el data.yaml."""
+def _fotos_mvp():
     d = datos.corregir_manifiesto(datos.cargar_manifiesto())
     a, _ = datos.filtrar_alcance(d)
     a, _ = datos.limpiar_alcance(d, a)
-    cajas = datos.cargar_cajas()
     conjunto = pd.read_csv(config.PROCESADOS / "split.csv", index_col="pozo")["conjunto"]
     a["conjunto"] = a["pozo"].map(conjunto)
-    assert a["conjunto"].notna().all() and a["imagen"].isin(cajas["imagen"]).all()
+    return a
+
+
+def armar_dataset(destino=DATASET, modelo_nuevo=False, version="v2"):
+    """Crea images/ y labels/ por conjunto, con enlaces a las fotos para no duplicarlas, y el data.yaml.
+
+    Con modelo_nuevo=True usa las fotos, las cajas y el split del modelo nuevo (07_modelo_nuevo.ipynb), que solo
+    tiene train y val. Ahí hay fotos sin caja, con el yugo fuera de cuadro, que llevan la etiqueta vacía.
+    `version` elige entre el modelo nuevo (v2) y la versión 3, que suma las fotos del test nuevo.
+    """
+    if modelo_nuevo:
+        from src.notebooks import modelo_nuevo as mn
+        a, cajas, conjuntos = mn.fotos(version), datos.cargar_cajas(mn.ARCHIVOS[version][1]), ["train", "val"]
+    else:
+        a, cajas, conjuntos = _fotos_mvp(), datos.cargar_cajas(), split.CONJUNTOS
+        assert a["imagen"].isin(cajas["imagen"]).all()
+    assert a["conjunto"].notna().all() and a["conjunto"].isin(conjuntos).all()
 
     por_foto = {imagen: g for imagen, g in cajas.groupby("imagen")}
     destino = Path(destino)
     # se arma de cero: si quedara un armado anterior con otro split, un pozo podria aparecer en dos conjuntos
     for carpeta in ("images", "labels"):
         shutil.rmtree(destino / carpeta, ignore_errors=True)
-    for c in split.CONJUNTOS:
+    for c in conjuntos:
         (destino / "images" / c).mkdir(parents=True, exist_ok=True)
         (destino / "labels" / c).mkdir(parents=True, exist_ok=True)
     for r in a.itertuples():
@@ -80,19 +97,20 @@ def armar_dataset(destino=DATASET):
         if not foto.exists():
             os.symlink(r.ruta, foto)
         etiqueta = destino / "labels" / r.conjunto / f"{Path(nombre).stem}.txt"
-        etiqueta.write_text("\n".join(lineas_de_etiqueta(por_foto[r.imagen])) + "\n", encoding="utf-8")
+        lineas = lineas_de_etiqueta(por_foto[r.imagen]) if r.imagen in por_foto else []
+        etiqueta.write_text("".join(f"{x}\n" for x in lineas), encoding="utf-8")
 
     yaml = destino / "data.yaml"
-    yaml.write_text(f"path: {destino.resolve()}\ntrain: images/train\nval: images/val\ntest: images/test\n"
-                    f"names:\n  0: {anotacion.ETIQUETA}\n", encoding="utf-8")
+    yaml.write_text(f"path: {destino.resolve()}\n" + "".join(f"{c}: images/{c}\n" for c in conjuntos)
+                    + f"names:\n  0: {anotacion.ETIQUETA}\n", encoding="utf-8")
     return yaml
 
 
-def entrenar(modelo, imgsz, batch, nombre=None, destino=DATASET, **cambios):
+def entrenar(modelo, imgsz, batch, nombre=None, destino=DATASET, modelo_nuevo=False, version="v2", **cambios):
     from ultralytics import YOLO  # solo hace falta en la maquina donde se entrena
 
-    yaml = armar_dataset(destino)
-    nombre = nombre or f"{Path(modelo).stem}_{imgsz}_b{batch}"
+    yaml = armar_dataset(destino, modelo_nuevo, version)
+    nombre = nombre or f"{Path(modelo).stem}_{imgsz}_b{batch}{f'_{version}' if modelo_nuevo else ''}"
     return YOLO(modelo).train(data=str(yaml), imgsz=imgsz, batch=batch, device=0, project=str(CORRIDAS), name=nombre,
                               **{**PARAMETROS, **cambios})
 
@@ -103,5 +121,8 @@ if __name__ == "__main__":
     parser.add_argument("--imgsz", type=int, default=1536)
     parser.add_argument("--batch", type=int, default=6)
     parser.add_argument("--nombre")
+    parser.add_argument("--modelo-nuevo", action="store_true", help="con los datos y el split del modelo nuevo")
+    parser.add_argument("--version", choices=["v2", "v3"], default="v2", help="con --modelo-nuevo: v2, o v3 que suma el test nuevo")
     args = parser.parse_args()
-    entrenar(args.modelo, args.imgsz, args.batch, args.nombre)
+    destino = DATASET.with_name(f"yolo_{args.version}") if args.modelo_nuevo else DATASET
+    entrenar(args.modelo, args.imgsz, args.batch, args.nombre, destino, args.modelo_nuevo, args.version)
