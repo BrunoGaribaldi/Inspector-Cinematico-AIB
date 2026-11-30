@@ -1,0 +1,13 @@
+# Suma la web a la red del nginx que publica el servidor (proxy-net), para
+# servirla en un dominio. Ese nginx pide usuario y contraseña antes de dejar pasar.
+#   docker compose -f compose.yaml -f compose.gpu.yaml -f compose.publico.yaml up -d
+services:
+  web:
+    networks:
+      default: {}
+      proxy-net:
+        aliases: [aib-web]
+
+networks:
+  proxy-net:
+    external: true

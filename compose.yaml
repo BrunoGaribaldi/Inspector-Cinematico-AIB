@@ -1,0 +1,48 @@
+# Flujo de inspección:  docker compose up --build
+# Con una GPU NVIDIA, para que YOLO corra en ella:  docker compose -f compose.yaml -f compose.gpu.yaml up --build
+# Por defecto en modo local. Para usar S3, completar el .env (ver .env.ejemplo).
+name: inspecciones-aib
+
+# Lo que necesitan la API y el worker para llegar al almacenamiento
+x-almacenamiento: &almacenamiento
+  MODO: ${MODO:-local}
+  BUCKET_ENTRADA: ${BUCKET_ENTRADA:-}
+  BUCKET_SALIDA: ${BUCKET_SALIDA:-}
+  PREFIJO: ${PREFIJO:-demo-facultad/}
+  AWS_ACCESS_KEY_ID: ${AWS_ACCESS_KEY_ID:-}
+  AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY:-}
+  AWS_SESSION_TOKEN: ${AWS_SESSION_TOKEN:-}
+  AWS_DEFAULT_REGION: ${AWS_DEFAULT_REGION:-us-east-2}
+  COLA_DEMO_URL: ${COLA_DEMO_URL:-}  # quien sube un video avisa y el worker lee
+  TZ: ${TZ:-America/Argentina/Buenos_Aires}  # los id de las inspecciones llevan la hora local
+
+services:
+  api:
+    build: { context: ., dockerfile: docker/api.Dockerfile }
+    environment: *almacenamiento
+    volumes:
+      - datos:/datos
+      - ./videos:/videos:ro  # para el simulador de FlightHub
+
+  worker:
+    build: { context: ., dockerfile: docker/worker.Dockerfile }
+    environment:
+      <<: *almacenamiento
+      UMBRAL: ${UMBRAL:-0.77}
+      CORREO_USUARIO: ${CORREO_USUARIO:-}
+      CORREO_CLAVE: ${CORREO_CLAVE:-}
+      CORREO_PARA: ${CORREO_PARA:-}
+      WEB_URL: ${WEB_URL:-http://localhost:${WEB_PUERTO:-8090}}
+    volumes:
+      - datos:/datos
+
+  web:
+    build: { context: ., dockerfile: docker/web.Dockerfile }
+    ports:
+      # No hay login: por defecto solo se puede entrar desde la misma máquina
+      - "${WEB_HOST:-127.0.0.1}:${WEB_PUERTO:-8090}:80"
+    depends_on:
+      - api
+
+volumes:
+  datos:

@@ -1,0 +1,4 @@
+# Worker de inferencia. torch con CUDA 13: agregar --extra-index-url https://download.pytorch.org/whl/cu130
+-r requirements-entrenamiento.txt
+scipy==1.18.1
+boto3==1.44.11

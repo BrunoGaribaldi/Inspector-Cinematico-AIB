@@ -1,0 +1,6 @@
+# Se suma a compose.yaml cuando el servidor tiene una GPU NVIDIA con el NVIDIA Container Toolkit:
+#   docker compose -f compose.yaml -f compose.gpu.yaml up --build
+# Le da la GPU al worker, que la usa solo para YOLO. Sin este archivo YOLO corre en la CPU, más lento.
+services:
+  worker:
+    gpus: all

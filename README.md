@@ -2,13 +2,13 @@
 
 # Detector de yugo de AIB
 
-### Un detector YOLO que encuentra el yugo de los aparatos de bombeo en video de dron, para medir su movimiento sin ir al pozo
+### Un sistema que encuentra el yugo de los aparatos de bombeo en video de dron y mide su movimiento sin ir al pozo
 
 [![Python](https://img.shields.io/badge/python-3.12-blue.svg)](https://www.python.org/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
-[![Status](https://img.shields.io/badge/status-MVP%20terminado-green.svg)]()
+[![Status](https://img.shields.io/badge/status-trabajo%20final-green.svg)]()
 
-[Demo en vivo](https://brunogaribaldi.github.io/proyecto-final-ia/) · [Reportar un bug](../../issues) · [Pedir una funcionalidad](../../issues)
+[Reportar un bug](../../issues) · [Pedir una funcionalidad](../../issues)
 
 </div>
 
@@ -36,48 +36,50 @@
 
 ## 🎬 Demo
 
-![YOLO contra OpenCV en fotos de test](docs/img/comparacion/galeria.jpg)
+![La lista de inspecciones y el resumen de una](docs/img/sistema/web_resumen.png)
 
-Son cuatro pozos que el modelo nunca vio. Arriba está el yugo, con la caja que anotamos nosotros en verde y la de YOLO en azul. Abajo está dónde puso la caja la búsqueda por plantilla con OpenCV en esas mismas fotos.
+Esta es la web del sistema. A la izquierda está cada video que llegó, con sus golpes por minuto y un veredicto que dice si sirve para la inspección. A la derecha están las medidas de la inspección elegida.
 
-**🔗 Demo en vivo:** https://brunogaribaldi.github.io/proyecto-final-ia/
+![El detalle completo de una inspección](docs/img/sistema/web_detalle.jpg)
+
+Más abajo se ve el video con la caja del yugo en cada cuadro, las curvas de posición, velocidad y aceleración, y las fotos de los dos puntos donde el yugo cambia de sentido. No publicamos una página en GitHub Pages porque por ahora el repositorio es privado.
 
 ---
 
 ## 📖 Sobre el proyecto
 
-Un AIB (aparato individual de bombeo) es el equipo que saca petróleo de un pozo con un movimiento de sube y baja. El **yugo** es la pieza que aprieta la varilla pulida contra el cable del balancín, así que sube y baja con ella. Si se sigue el yugo cuadro a cuadro en un video, se puede medir la carrera y los golpes por minuto del equipo. Con un dron que filma el equipo de costado, esa medición se puede hacer sin mandar a nadie al pozo, y para eso lo primero es encontrar el yugo en cada cuadro.
+Un AIB (aparato individual de bombeo) es el equipo que saca petróleo de un pozo con un movimiento de sube y baja. El **yugo** es la pieza que aprieta la varilla pulida contra el cable del balancín, así que sube y baja con ella. Si se sigue el yugo cuadro a cuadro en un video, se puede medir la carrera y los golpes por minuto del equipo. Con un dron que filma el equipo de costado, esa medición se puede hacer sin mandar a nadie al pozo.
 
-Encontrarlo no es tan simple como parece. El yugo es una pieza chica, que ocupa alrededor del 2 % del ancho de la foto, y no es igual en todos los equipos. Hay dos diseños, de lazos y de bloque, con pintura roja, oxidada o amarilla, y los vuelos se hacen a distintas horas y con distinto clima. Un detector que solo anda con el yugo y la luz con que se entrenó no sirve para recorrer un yacimiento entero, así que la exigencia es que funcione en pozos que nunca vio.
+Encontrarlo no es tan simple como parece. El yugo es una pieza chica, que ocupa alrededor del 2 % del ancho de la foto, y no es igual en todos los equipos. Hay yugos de lazos, de bloque y cilíndricos, con distintas pinturas, y los vuelos se hacen a distintas horas, con distinto clima y desde distintos ángulos.
 
-El trabajo tiene tres objetivos. El primero es armar un dataset propio con videos de dron de tres yacimientos y anotarlo. El segundo es entrenar un detector YOLO con esos datos y medirlo en pozos que no vio, y también en un pozo filmado con climas distintos. El tercero es compararlo con un baseline sin IA, una búsqueda por plantilla con OpenCV ajustada con los mismos datos, para responder con números si de verdad hacía falta una red neuronal.
+El trabajo se hizo en dos etapas. En el MVP armamos un dataset propio con videos de dron de tres yacimientos, entrenamos un detector YOLO y lo comparamos con una búsqueda por plantilla con OpenCV. YOLO encontró el yugo en el **93,5 %** de las fotos de los pozos de test y la búsqueda por plantilla en el 17,6 %, así que hacía falta una red neuronal.
 
-YOLO encuentra el yugo en el **93,5 %** de las fotos de los pozos de test, con **un solo falso positivo** en 1.160 fotos, y en el 92,3 % de las fotos del pozo filmado con climas distintos. La búsqueda por plantilla lo encuentra en el 17,6 % y en el 3,1 %. La respuesta es que sí, hacía falta aprendizaje.
+En el trabajo final mejoramos el modelo y construimos el sistema que lo usa. Entrenamos una versión nueva con los yugos que el MVP no reconocía, y combinamos YOLO con la plantilla de OpenCV en un **detector híbrido** que da la posición del yugo en cada cuadro del video. En el test en video encontró el yugo en el **100 %** de las fotos medidas, contra el 71,7 % de YOLO solo. Alrededor de ese detector hay un sistema que recibe el video, mide los golpes por minuto y la carrera, dice si el video sirve y muestra todo en una web.
 
 ### Project Charter
 
 #### Definición del problema
 
-Dado un cuadro de video 4K o 1080p de un dron que filma un AIB de costado, el sistema devuelve la caja del yugo y su confianza. Es un problema de detección de objetos con una sola clase. Con las cajas de cuadros seguidos después se puede armar la trayectoria del yugo, pero eso queda fuera de este trabajo.
+Dado un video 4K o 1080p de un dron quieto que filma un AIB de costado, el sistema devuelve la posición del yugo en cada cuadro, los golpes por minuto, la carrera, la velocidad y la aceleración, y un veredicto sobre el video. La parte de aprendizaje es un problema de detección de objetos con una sola clase.
 
 | PEAS | |
 |---|---|
-| Rendimiento (Performance) | Acierto por foto (la caja más confiable cae sobre el yugo, con IoU de 0,5 o más), precisión, recall, F0,5 y mAP, siempre en pozos que el modelo no vio |
-| Entorno (Environment) | Pozos de Cañadón Amarillo (Mendoza), Cañadón León (Santa Cruz) y Estación Fernández Oro (Río Negro), filmados a la mañana, al mediodía y a la tarde, con distinto clima. Yugos de dos diseños y tres pinturas |
-| Actuadores (Actuators) | La caja del yugo y su confianza, una por cuadro |
+| Rendimiento (Performance) | Acierto por foto (la caja cae sobre el yugo, con IoU de 0,5 o más), precisión, recall, F0,5 y mAP, en fotos que el modelo no usó |
+| Entorno (Environment) | Pozos de Cañadón Amarillo (Mendoza), Cañadón León (Santa Cruz) y Estación Fernández Oro (Río Negro), filmados a distintas horas y con distinto clima |
+| Actuadores (Actuators) | La posición del yugo por cuadro, las medidas del movimiento, el veredicto y un correo cuando un video no sirve |
 | Sensores (Sensors) | La cámara del dron DJI Matrice 4TD, en vista lateral |
 
 #### Origen y naturaleza de los datos
 
-El dataset es propio. Lo filmamos con drones en 43 pozos de tres yacimientos, entre el 1 de octubre y el 2 de noviembre de 2026, y de cada video sacamos fotos repartidas a lo largo de la carrera del yugo. Quedaron 4.352 fotos laterales en 96 tomas, más 720 de CAm-24, un pozo que filmamos en 9 vuelos con climas distintos. El detalle está en [El dataset](#-el-dataset).
+El dataset es propio y lo filmamos con drones entre el 1 de octubre y el 28 de noviembre de 2026. Los cuadros de un mismo video son casi copias, así que el corte entre conjuntos se hace por pozo y no por foto. El detalle está en [El dataset](#-el-dataset).
 
-Había tres sesgos que cuidar. Las fotos de una misma toma son casi copias, así que el corte entre train, validación y test se hace por pozo y no por foto. La luz, el clima y el yacimiento están mezclados (por ejemplo, todo el 1080p es de un mismo mediodía), así que con los 43 pozos no se puede aislar el efecto de la luz, y para eso dejamos CAm-24 aparte. Además, CAm-24 tenía muchas más fotos que cualquier otro pozo, y si entraba al entrenamiento iba a pesar demasiado. En cuanto a la limpieza, sacamos 78 fotos que estaban marcadas como laterales pero eran diagonales, y corregimos el lado de 6 tomas.
+En el MVP había tres sesgos que cuidar. La luz, el clima y el yacimiento estaban mezclados, así que dejamos aparte un pozo, CAm-24, filmado en 9 vuelos con climas distintos. Además sacamos 78 fotos que estaban marcadas como laterales pero eran diagonales, y corregimos el lado de 6 tomas. Más adelante descubrimos que A02, A11 y CAm-250 eran el mismo pozo registrado con tres nombres, y desde entonces el split se corta por pozo físico.
 
 #### Métricas de éxito y baseline
 
-La métrica principal es el **acierto por foto en test**, que es el porcentaje de fotos donde la caja más confiable cae sobre el yugo. La elegimos porque para seguir el yugo hay que encontrarlo en cada cuadro, y al lado informamos el mAP50. Antes de empezar fijamos como criterio de éxito un mAP50 de 0,90 o más en test, un recall de 0,85 o más en el peor grupo de franja horaria y de pintura, y que en CAm-24 el acierto no cayera entre horarios.
+La métrica principal es el **acierto por foto**, que es el porcentaje de fotos donde la caja cae sobre el yugo. La elegimos porque para seguir el yugo hay que encontrarlo en cada cuadro. En el MVP fijamos como criterio de éxito un mAP50 de 0,90 o más en test, un recall de 0,85 o más en el peor grupo de franja horaria y de pintura, y que en CAm-24 el acierto no cayera entre horarios.
 
-El baseline sin IA es una búsqueda por plantilla con `cv2.matchTemplate` de OpenCV. La regla para decidir si YOLO se justificaba la fijamos antes de correr test, para no acomodar la conclusión a los números.
+El baseline sin IA es una búsqueda por plantilla con `cv2.matchTemplate` de OpenCV. La regla para decidir si YOLO se justificaba la fijamos antes de correr test.
 
 | Acierto de OpenCV en test | Conclusión |
 |---|---|
@@ -85,9 +87,11 @@ El baseline sin IA es una búsqueda por plantilla con `cv2.matchTemplate` de Ope
 | Menos de 50 % | Hacía falta aprendizaje |
 | En el medio | YOLO se justifica por ser más robusto |
 
+En el trabajo final cada modelo nuevo se compara con el anterior en videos que ninguno usó, ni para entrenar ni para elegir la época o el umbral.
+
 #### Límites del alcance
 
-Este MVP trabaja solo con vistas laterales, así que las vistas frontal, trasera y diagonal quedan afuera. Tampoco cubre vuelos de noche, con niebla cerrada o con lluvia fuerte, porque en esas condiciones el dron no vuela. El seguimiento del yugo entre cuadros y el cálculo de la carrera y los golpes por minuto quedan para después, igual que la inferencia a bordo del dron, la integración con otros sistemas, las interfaces de usuario y las bases de datos.
+El trabajo usa solo vistas laterales con el dron quieto. Quedan afuera las otras vistas y los vuelos de noche, con niebla cerrada o con lluvia fuerte, porque en esas condiciones el dron no vuela. La carrera se informa en píxeles. El vuelo y la subida del video desde la plataforma del dron se simulan con un script, y la inferencia a bordo, el diagnóstico de fallas del equipo, los usuarios y las bases de datos quedan afuera.
 
 ### Contexto académico
 
@@ -100,28 +104,40 @@ Este MVP trabaja solo con vistas laterales, así que las vistas frontal, trasera
 
 - [Python 3.12](https://www.python.org/)
 - [Ultralytics YOLO](https://docs.ultralytics.com/) (`yolo26m`) y [PyTorch](https://pytorch.org/), para entrenar y predecir
-- [OpenCV](https://opencv.org/), para el baseline y para propagar las cajas al anotar
-- [pandas](https://pandas.pydata.org/), [NumPy](https://numpy.org/) y [SciPy](https://scipy.org/)
-- [matplotlib](https://matplotlib.org/)
+- [OpenCV](https://opencv.org/), para el baseline, para propagar las cajas al anotar, para seguir el yugo y para medir el movimiento de la cámara
+- [pandas](https://pandas.pydata.org/), [NumPy](https://numpy.org/), [SciPy](https://scipy.org/) y [matplotlib](https://matplotlib.org/)
+- [FastAPI](https://fastapi.tiangolo.com/) y [Vue](https://vuejs.org/), para la API y la web
+- [boto3](https://boto3.amazonaws.com/v1/documentation/api/latest/index.html), para S3 y SQS
+- [Docker](https://www.docker.com/), para instalar el sistema
 - [Label Studio](https://labelstud.io/), para anotar
-- [uv](https://docs.astral.sh/uv/), para el entorno y las dependencias
+- [uv](https://docs.astral.sh/uv/), para los entornos y las dependencias
 
 ---
 
 ## 📊 El dataset
 
-Lo generamos nosotros. Filmamos los AIB con drones DJI Matrice 4TD, operados con Dock 3 y FlightHub 2, en Cañadón León, Cañadón Amarillo y Estación Fernández Oro, a la mañana, al mediodía y a la tarde. De cada video sacamos fotos repartidas a lo largo de media carrera del yugo. Cuánto y cuándo se pudo volar dependió de la autorización de la empresa de drones y de la operadora de los pozos.
+Lo generamos nosotros. Filmamos los AIB con drones DJI Matrice 4TD, operados con Dock 3 y FlightHub 2, en Cañadón León, Cañadón Amarillo y Estación Fernández Oro. De cada video sacamos fotos repartidas a lo largo de la carrera del yugo. Cuánto y cuándo se pudo volar dependió de la autorización de la empresa de drones y de la operadora de los pozos.
 
 | Campo | Detalle |
 |---|---|
-| Fuente | Propio, videos de dron filmados entre el 1 de octubre y el 2 de noviembre de 2026 |
-| Registros | 4.352 fotos laterales de 43 pozos (96 tomas), más 720 fotos de CAm-24 |
-| Variables | 88 columnas por foto en `data/raw/manifiesto.csv`, con el pozo, la vista y la toma, la telemetría del dron, medidas de la imagen y el clima de la estación meteorológica más cercana |
-| Variable objetivo | La caja del yugo (centro, ancho y alto), en `data/processed/cajas.csv`. En los 43 pozos, 1.456 cajas se dibujaron a mano y 2.936 se propagaron con OpenCV dentro de cada toma. En CAm-24, 180 a mano y 537 propagadas |
-| Período / cobertura | 3 yacimientos, 3 franjas horarias, 4K y 1080p, 2 diseños de yugo (lazos y bloque) y pinturas roja, óxido y amarilla |
-| Licencia del dataset | Privado. Las fotos no se publican, salvo seis de ejemplo en `data/ejemplos/` para probar el detector. En el repo hay además figuras y recortes para mostrar los resultados |
+| Fuente | Propio, videos de dron filmados entre el 1 de octubre y el 28 de noviembre de 2026 |
+| MVP | 4.352 fotos laterales de 43 pozos (96 tomas), más 720 fotos de CAm-24 |
+| Modelo final | 5.892 fotos de 53 pozos (148 tomas) entre train y validación, más 200 fotos de 6 videos para su test |
+| Variables | 88 columnas por foto en los manifiestos, con el pozo, la vista y la toma, la telemetría del dron, medidas de la imagen y el clima |
+| Variable objetivo | La caja del yugo (centro, ancho y alto). En cada toma se dibujaron algunas a mano y el resto se propagó con OpenCV |
+| Licencia del dataset | Privado. Las fotos no se publican, salvo seis de ejemplo en `data/ejemplos/`. En el repo hay además figuras, recortes y tres videos cortos para probar el sistema |
 
-Las fotos ocupan unos 26 GB y no están en el repo, salvo las seis de ejemplo. El código las busca en la carpeta que indica la variable `AIB_DATOS` (ver [Instalación](#-instalación)).
+Cada versión del dataset es una copia de la anterior con las filas nuevas agregadas al final, así los cuadernos viejos siguen dando lo mismo.
+
+| Etapa | Manifiesto | Cajas | Split o tomas |
+|---|---|---|---|
+| MVP | `manifiesto.csv` | `cajas.csv` | `split.csv` |
+| Modelo nuevo | `manifiesto_v2.csv` | `cajas_v2.csv` | `split_v2.csv` |
+| Test del modelo nuevo | `manifiesto_test.csv` | `cajas_test.csv` | `tomas_test.csv` |
+| Versión 3 | `manifiesto_v3.csv` | `cajas_v3.csv` | `split_v3.csv` |
+| Test de la versión 3 | `manifiesto_test_v3.csv` | `cajas_test_v3.csv` | `tomas_test_v3.csv` |
+
+Los manifiestos están en `data/raw/` y el resto en `data/processed/`. Las fotos ocupan unos 26 GB y no están en el repo. El código las busca en la carpeta que indica la variable `AIB_DATOS` (ver [Instalación](#-instalación)).
 
 ---
 
@@ -129,39 +145,67 @@ Las fotos ocupan unos 26 GB y no están en el repo, salvo las seis de ejemplo. E
 
 ```mermaid
 flowchart LR
-    A[Videos de dron] --> B[Manifiesto<br/>4.352 fotos]
-    B --> C[01 Anotación<br/>a mano + propagación]
-    C --> D[02 EDA y split<br/>por pozo]
-    D --> E[03 Entrenamiento<br/>yolo26m]
-    E --> F[04 Evaluación<br/>val, test, CAm-24]
-    D --> G[05 OpenCV<br/>búsqueda por plantilla]
-    F --> H[06 Comparación]
-    G --> H
+    A[Videos de dron] --> B[01 y 02<br/>anotación y split]
+    B --> C[03 y 04<br/>YOLO del MVP]
+    B --> D[05<br/>OpenCV]
+    C --> E[06<br/>comparación]
+    D --> E
+    E --> F[07<br/>modelo nuevo y versión 3]
+    F --> G[08<br/>detector híbrido]
+    G --> H[09<br/>sistema]
 ```
 
 ### Análisis exploratorio
 
 El EDA está en [`02_eda.ipynb`](notebooks/02_eda.ipynb) y la revisión de las etiquetas en [`01_anotacion.ipynb`](notebooks/01_anotacion.ipynb). Lo primero que encontramos fue que 78 fotos marcadas como laterales eran diagonales y que 6 tomas tenían el lado al revés. Lo detectamos cruzando la etiqueta con la orientación de la cámara que guarda el dron, y lo corregimos en el código sin tocar el manifiesto.
 
-Después vimos que las fotos de una toma son casi copias y que entre pozos distintos no hay escenas repetidas, así que el split se corta por pozo, que es la única forma de medir si el modelo anda en un equipo que no vio. También encontramos dos diseños de yugo, de lazos y de bloque, con variantes en E02, E05 y E06, y que la luz, el clima y el yacimiento están mezclados. Como con los 43 pozos no se puede aislar el efecto de la luz, CAm-24 queda aparte para medirlo.
-
-El yugo es chico. Mide el 2,1 % del ancho de la foto, unos 13 px si la foto se achica a 640, así que hay que entrenar con un tamaño de imagen alto. Por último, no encontramos fotos inservibles. Las de baja nitidez, contraluz o destello se marcan y se miden aparte, pero no se sacan.
+Después vimos que las fotos de una toma son casi copias y que entre pozos distintos no hay escenas repetidas, así que el split se corta por pozo, que es la única forma de medir si el modelo anda en un equipo que no vio. El yugo mide el 2,1 % del ancho de la foto, unos 13 px si la foto se achica a 640, así que hay que entrenar con un tamaño de imagen alto.
 
 ### Preprocesamiento
 
 Para anotar escribimos primero una guía de qué es un yugo y cómo se encuadra. En cada toma dibujamos a mano algunas cajas en Label Studio, repartidas a lo largo de la carrera, y el resto se propagó con `cv2.matchTemplate` a partir de ellas. En una prueba con 8 pozos anotados a mano, el 99 % de las cajas propagadas coincidió con la hecha a mano (IoU de 0,7 o más).
 
-El split es por pozo, con semilla 42. Quedaron 26 pozos para train, 8 para validación y 9 para test (el 53, el 20 y el 27 % de las fotos), con los dos diseños y las dos pinturas principales en los tres conjuntos. El cuaderno 2 verifica que ningún pozo, video ni toma esté en dos conjuntos. No hubo que imputar ni normalizar columnas, porque el detector solo recibe la imagen.
+El split del MVP es por pozo, con semilla 42, y quedaron 26 pozos para train, 8 para validación y 9 para test. No hubo que imputar ni normalizar columnas, porque el detector solo recibe la imagen.
 
-### Modelo(s)
+### El modelo del MVP
 
-Entrenamos YOLO (`yolo26m`) partiendo de los pesos preentrenados de Ultralytics, en una RTX 3090, con hasta 300 épocas, `patience` de 50, semilla 42 y modo determinista. En validación comparamos dos tamaños de imagen, 1280 y 1536, y elegimos **1536** porque con un umbral fijo pierde menos yugos (33 contra 55). El umbral de confianza es **0,75**, el de mayor F0,5 en validación. Usamos F0,5 porque le da más peso a la precisión, y para seguir el yugo es peor una caja en otra pieza que un cuadro sin caja.
+Entrenamos YOLO (`yolo26m`) partiendo de los pesos preentrenados de Ultralytics, en una RTX 3090, con hasta 300 épocas, `patience` de 50, semilla 42 y modo determinista. En validación comparamos dos tamaños de imagen, 1280 y 1536, y elegimos **1536** porque con un umbral fijo pierde menos yugos (33 contra 55). El umbral de confianza fue **0,75**, el de mayor F0,5 en validación. Usamos F0,5 porque le da más peso a la precisión, y para seguir el yugo es peor una caja en otra pieza que un cuadro sin caja.
 
-El baseline sin IA busca en cada foto 43 recortes de yugos de train con `cv2.matchTemplate`, en color, con un margen de 25 % alrededor del yugo y en 3 tamaños. Esas perillas y su umbral (0,77) se eligieron con una muestra de validación, igual que con YOLO. Los dos detectores quedaron congelados antes de mirar test, y test se midió una sola vez.
+El baseline sin IA busca en cada foto 43 recortes de yugos de train con `cv2.matchTemplate`. Sus perillas y su umbral se eligieron con una muestra de validación, igual que con YOLO. Los dos detectores quedaron congelados antes de mirar test.
+
+### El modelo nuevo y la versión 3
+
+El MVP casi no encontraba los yugos cilíndricos ni uno filmado muy desde arriba, porque no los había visto. El [cuaderno 7](notebooks/07_modelo_nuevo.ipynb) entrena un modelo nuevo que suma esos casos, con la misma configuración y un split por pozo físico elegido entre 200.000 repartos al azar con semilla 42. Como usó para entrenar el test del MVP, la comparación se hizo con videos nuevos.
+
+Con los videos de ese test entrenamos después la **versión 3**, que es el modelo final, con 4.822 fotos de train y 1.070 de validación. Frenó en la época 74, 50 después de la mejor. Su umbral quedó en **0,77** con la misma regla del F0,5, y se midió con videos grabados más tarde.
+
+### El detector híbrido
+
+YOLO solo deja cuadros sin caja y sin GPU es lento. En cambio `matchTemplate` es muy bueno para seguir algo que ya se encontró. El [cuaderno 8](notebooks/08_hibrido.ipynb) reparte el trabajo así. YOLO corre en 1 de cada 5 cuadros, y las detecciones con confianza de al menos 0,77 quedan como semillas. Las semillas que no son coherentes entre sí se descartan. Desde cada una, la plantilla sigue al yugo hacia adelante y hacia atrás, y un cuadro tiene posición solo si las dos búsquedas coinciden. El resultado nunca inventa posiciones.
+
+![El paso a paso del detector híbrido](docs/img/hibrido/como_funciona.png)
+
+### El sistema
+
+![Las piezas del sistema y el camino de un video](docs/img/sistema/arquitectura.png)
+
+El video llega a una entrada, que puede ser una carpeta o un bucket de S3. Un **worker** lo procesa y guarda el resultado, una **API** lo lee y la **web** lo muestra. El [cuaderno 9](notebooks/09_sistema.ipynb) lo cuenta completo.
+
+Los puntos muertos son los extremos de la posición vertical del yugo, suavizada con un filtro de Savitzky-Golay. Los golpes por minuto salen del tiempo entre dos puntos muertos del mismo tipo, y la carrera de la diferencia de altura entre los dos. Si en el video entra un solo ciclo, el período se estima entre dos pasadas por la mitad del recorrido. Cada video termina con un veredicto.
+
+| Veredicto | Cuándo |
+|---|---|
+| Apto | Se midieron los golpes por minuto y la carrera, sin avisos |
+| Revisar | Se midieron, pero hay algún aviso, como huecos de más de 0,5 s, movimiento de la cámara, cambio de zoom o un solo ciclo |
+| No sirve | No se pudieron medir los golpes por minuto o la carrera |
+
+Cuando un video no sirve o falla, el worker puede mandar un correo con el motivo.
 
 ---
 
 ## 📈 Resultados
+
+### El MVP
 
 Los dos detectores se midieron con el mismo código, en los 9 pozos de test y en CAm-24. Entre paréntesis está el intervalo del 95 % con bootstrap por pozo.
 
@@ -173,23 +217,56 @@ Los dos detectores se midieron con el mismo código, en los 9 pozos de test y en
 | Falsos positivos en test (1.160 fotos) | 119 | **1** |
 | Precisión / recall en test | 0,632 / 0,176 | **0,999 / 0,935** |
 | AP50 en test | 0,193 | **0,970** |
-| mAP50 / mAP50-95 en test (Ultralytics) | | 0,965 / 0,744 |
-| ms por foto en la CPU (Ryzen 7 5800X, 8 núcleos) | unos 2.430 | **unos 615** |
-| ms por cuadro 4K en la GPU (RTX 3070 Ti, TensorRT fp16) | | **unos 15** |
 
 ![Acierto por grupo en test](docs/img/comparacion/por_grupo.png)
 
+### El modelo nuevo y la versión 3
+
+El test del modelo nuevo son 850 fotos de 23 videos grabados entre el 25 y el 27 de noviembre. La fila de pozos nuevos es la que mide cómo anda cada modelo en un equipo que no conoce.
+
+| Test del modelo nuevo | MVP | Modelo nuevo |
+|---|---|---|
+| Pozos que no vio ningún modelo (400 fotos) | 49,2 % | **81,5 %** |
+| Pozos conocidos, filmados otro día (450 fotos) | 35,1 % | **82,7 %** |
+| mAP50 en todo el test | 0,608 | **0,877** |
+
+El test de la versión 3 son 200 fotos de 6 videos del 28 de noviembre, de tres pozos donde el modelo nuevo fallaba.
+
+| Test de la versión 3 | MVP | Modelo nuevo | Versión 3 |
+|---|---|---|---|
+| Acierto con el umbral de cada uno | 0 % | 44 % | **71,5 %** |
+| Acierto con el mismo umbral de 0,5 | | 38,5 % | **94 %** |
+| mAP50 | 0,003 | 0,564 | **0,989** |
+
+En validación la versión 3 tiene una precisión de 0,984 y un recall de 0,947 con su umbral.
+
+### El detector híbrido
+
+Las dos comparaciones usan solo cajas dibujadas a mano, porque las propagadas salen de la misma función que usa el híbrido para seguir al yugo.
+
+| Fotos con la posición correcta | YOLO solo | Híbrido |
+|---|---|---|
+| Validación (317 fotos de 11 pozos) | 95,0 % | **97,5 %** |
+| Test en video (60 fotos de 6 videos) | 71,7 % | **100 %** |
+
+| Milisegundos por cuadro 4K | Con GPU (RTX 3070 Ti) | Sin GPU (Ryzen 7 5800X) |
+|---|---|---|
+| YOLO en todos los cuadros | 22,8 | 563,6 |
+| Híbrido | **14,4** | **145,2** |
+
 ### Análisis crítico
 
-Se dio el segundo caso de la regla, porque OpenCV queda debajo de 50 % y su intervalo también. La búsqueda por plantilla compara píxeles, y entre pozos cambian el diseño, la pintura, la luz y el fondo. Con los yugos de lazos no anda nunca (0,8 %), y su puntaje no separa el yugo de otras piezas, así que ningún umbral la arregla. También probamos el caso más favorable para OpenCV, con plantillas sacadas del mismo pozo en otros vuelos. Ahí anda mucho mejor, pero según de qué vuelo salga la plantilla acierta entre 0 y 97 %, así que habría que juntar plantillas de cada lado de cada equipo en varios vuelos, y con un equipo nuevo no sirve.
+En el MVP se dio el segundo caso de la regla, porque OpenCV queda debajo de 50 % y su intervalo también. La búsqueda por plantilla compara píxeles, y entre pozos cambian el diseño, la pintura, la luz y el fondo. YOLO falló con lo que no había visto, como el yugo amarillo de E05. Contra el criterio de éxito, el mAP50 en test dio 0,965 (pedíamos 0,90) y en CAm-24 no hubo caída entre horarios. El recall de 0,85 en el peor grupo se cumplió en franja y en las pinturas roja y óxido, pero no con el amarillo de E05, que es un solo pozo. Test tenía solo 9 pozos, parte de las cajas se propagó con OpenCV, y A11 resultó ser el mismo pozo que A02, que estaba en train. Sin A11 el acierto en test pasa de 93,5 % a 93,2 %.
 
-YOLO, en cambio, anda parejo en todos los grupos de diseño, pintura, franja, contraluz y resolución, entre 95,7 y 99,3 % sin E05, y en CAm-24 va de 87,5 a 97,5 % según el vuelo, sin seguir a la lluvia ni a la luz. Donde falla es con lo que no vio. E05, el único yugo amarillo y filmado desde arriba, da 0 %, y por eso el intervalo de test es ancho. Se arregla sumando ejemplos así a train. En los demás pozos, los yugos que pierde los ve con poca confianza. De las 35 fotos de test que pierde fuera de E05, en 34 tenía una caja sobre el yugo con confianza menor a 0,75, y en un video esos cuadros se pueden completar con los vecinos. En CAm-24 el lado derecho queda en 86,6 % y el izquierdo en 98,1 %, y como en test los dos lados dan casi igual (96,8 y 97,0 % sin E05), parece algo de cómo se ve ese yugo desde ese lado.
+Los modelos siguientes mejoraron justo en lo que les mostramos, lo que también marca su límite. El test de la versión 3 es chico y usa pozos que el modelo ya conocía de otro día, así que muestra que ahora reconoce esos yugos pero no cómo anda con un yugo nuevo. Con su umbral de 0,77 deja sin caja fotos donde el yugo está bien encontrado con menos confianza. El umbral de 0,5 de la tabla es una segunda medida, y el resultado oficial es el de su umbral.
 
-Contra el criterio de éxito, el mAP50 en test da 0,965 (pedíamos 0,90) y en CAm-24 no hay caída entre horarios. El recall de 0,85 en el peor grupo se cumple en franja, donde la mañana es la más baja con 90,4 %, y en las pinturas roja y óxido, pero no con el amarillo de E05, que es un solo pozo.
+Con respecto al uso de OpenCV, no armamos un baseline más exigente. Lo usamos para lo que sí hace bien, seguir al yugo una vez que YOLO lo encontró. En el test en video interpolar en línea recta anduvo tan bien como el híbrido porque los huecos eran cortos, pero interpolar inventa posiciones y altera las velocidades que después se quieren analizar. El híbrido necesita que el dron esté quieto, arrastra los errores de sus semillas y no puede hacer nada si YOLO no encuentra el yugo en ningún momento.
 
-Hay que tener en cuenta dos límites. Test tiene solo 9 pozos, así que los intervalos son anchos, y parte de las cajas de evaluación se propagaron con OpenCV a partir de cajas hechas a mano en la misma toma.
+En las mediciones, la carrera está en píxeles y sirve para comparar un mismo equipo filmado desde el mismo punto. La aceleración tiene ruido porque sale de derivar dos veces. Para medir bien los golpes por minuto hacen falta al menos dos ciclos, y con uno solo el sistema los estima y marca el video para revisar. No contrastamos las medidas con un conteo en el pozo ni con otro instrumento.
 
-El detalle está en [`04_evaluacion.ipynb`](notebooks/04_evaluacion.ipynb), [`05_opencv.ipynb`](notebooks/05_opencv.ipynb) y [`06_comparacion_y_conclusiones.ipynb`](notebooks/06_comparacion_y_conclusiones.ipynb).
+En el sistema, el almacenamiento en S3 y la cola de SQS se probaron con un video real y una cola propia, donde el aviso lo manda el sistema al subir el video y no S3. La subida desde la plataforma del dron está simulada. La web no tiene usuarios propios. La publicada en el servidor pide una contraseña compartida que pone nginx.
+
+El detalle está en los cuadernos [4](notebooks/04_evaluacion.ipynb), [5](notebooks/05_opencv.ipynb), [6](notebooks/06_comparacion_y_conclusiones.ipynb), [7](notebooks/07_modelo_nuevo.ipynb), [8](notebooks/08_hibrido.ipynb) y [9](notebooks/09_sistema.ipynb).
 
 ---
 
@@ -199,21 +276,34 @@ El detalle está en [`04_evaluacion.ipynb`](notebooks/04_evaluacion.ipynb), [`05
 .
 ├── README.md
 ├── pyproject.toml                  # dependencias del análisis, con versiones fijadas
-├── requirements-entrenamiento.txt  # dependencias para entrenar y predecir (Ultralytics, PyTorch)
+├── requirements-entrenamiento.txt  # Ultralytics y PyTorch, para entrenar y predecir
+├── requirements-worker.txt         # lo anterior más lo que usa el worker
+├── requirements-api.txt            # la API, sin PyTorch
+├── compose.yaml                    # levanta el sistema con Docker
+├── compose.gpu.yaml                # le da la GPU al worker
+├── compose.publico.yaml            # suma la web al nginx que la publica en un dominio
+├── .env.ejemplo                    # las variables de configuración
 ├── src/
-│   ├── predecir.py                 # el detector por consola: recibe fotos y devuelve las cajas en JSON
-│   └── notebooks/                  # código que usan los cuadernos (datos, split, anotación, entrenamiento, evaluación, OpenCV)
-├── notebooks/                      # 01_anotacion → 06_comparacion_y_conclusiones, en orden
+│   ├── predecir.py                 # el detector por consola
+│   ├── hibrido/                    # el detector híbrido
+│   ├── pipeline/                   # de un video a las medidas y el veredicto
+│   └── notebooks/                  # código que usan los cuadernos
+├── servicios/                      # worker, API, almacenamiento, AWS y correo
+├── web/                            # la web en Vue
+├── docker/                         # los Dockerfiles y la configuración de nginx
+├── scripts/                        # el simulador de la subida del dron
+├── videos/                         # tres videos de ejemplo
+├── notebooks/                      # 01_anotacion → 09_sistema, en orden
 ├── data/
-│   ├── raw/                        # manifiesto.csv, una fila por foto
-│   ├── processed/                  # cajas.csv, split.csv y las listas de plantillas de OpenCV
+│   ├── raw/                        # los manifiestos, una fila por foto
+│   ├── processed/                  # cajas, splits y tomas
 │   └── ejemplos/                   # seis fotos para probar el detector
 ├── models/
 │   ├── corridas/                   # pesos (best.pt) y results.csv de cada entrenamiento
-│   ├── predicciones/               # predicciones de YOLO y de OpenCV por conjunto
+│   ├── predicciones/               # predicciones por conjunto
 │   └── ajuste_plantillas/          # puntajes de las búsquedas de OpenCV
-├── tests/                          # tests de pytest, del detector y de las métricas
-└── docs/                           # página de GitHub Pages, figuras (img/) y medidas de memoria y velocidad (medidas/)
+├── tests/                          # tests de pytest
+└── docs/                           # figuras (img/) y medidas de memoria y velocidad (medidas/)
 ```
 
 ---
@@ -222,9 +312,21 @@ El detalle está en [`04_evaluacion.ipynb`](notebooks/04_evaluacion.ipynb), [`05
 
 ### Prerrequisitos
 
-- [uv](https://docs.astral.sh/uv/getting-started/installation/)
-- Git
-- Para entrenar, una GPU NVIDIA con CUDA. El detector por consola también anda en la CPU, más lento
+- [uv](https://docs.astral.sh/uv/getting-started/installation/) y Git
+- Para el sistema con Docker, Docker con Compose
+- Para el sistema sin Docker, [ffmpeg](https://ffmpeg.org/) y Node 22
+- Para entrenar, una GPU NVIDIA con CUDA. El detector y el sistema también andan en la CPU, más lento
+
+### Los entornos
+
+Cada parte tiene su entorno, porque Ultralytics instala `opencv-python`, que choca con el `opencv-python-headless` del resto.
+
+| Entorno | Para qué |
+|---|---|
+| `.venv` del proyecto | Los cuadernos y los tests, sin GPU |
+| `venv` del worker | El detector por consola, entrenar, medir el híbrido y el worker |
+| `venv-api` de la API | La API, sin PyTorch |
+| `web/` | La web |
 
 ### Pasos
 
@@ -233,31 +335,24 @@ El detalle está en [`04_evaluacion.ipynb`](notebooks/04_evaluacion.ipynb), [`05
 git clone https://github.com/BrunoGaribaldi/proyecto-final-ia.git
 cd proyecto-final-ia
 
-# 2. Creá el entorno virtual
-uv venv --python 3.12
+# 2. El entorno del proyecto
+uv sync
 
-# 3. Activalo
-# Windows:
-.venv\Scripts\activate
-# Linux/Mac:
-source .venv/bin/activate
-
-# 4. Instalá las dependencias
-uv pip install -e .
-
-# 5. Indicá dónde están las fotos (la carpeta que tiene capturas/)
-export AIB_DATOS=/ruta/al/dataset
-```
-
-Las fotos no son públicas, así que para correr los cuadernos de punta a punta hay que tenerlas. Sin ellas, los cuadernos se pueden leer en GitHub con sus resultados ya guardados. Al volver a ejecutarlos, las tablas de resultados se recalculan con los CSV del repo, pero fallan las celdas que dibujan fotos o miden algo sobre la imagen. El detector sí se puede probar sin el dataset, con las fotos de `data/ejemplos/`.
-
-Para entrenar o volver a predecir con YOLO se usa un entorno aparte, porque Ultralytics instala `opencv-python`, que choca con el `opencv-python-headless` del resto.
-
-```bash
+# 3. El entorno del worker
 uv venv venv --python 3.12
-source venv/bin/activate
-uv pip install -r requirements-entrenamiento.txt --extra-index-url https://download.pytorch.org/whl/cu130
+VIRTUAL_ENV=venv uv pip install -r requirements-worker.txt --extra-index-url https://download.pytorch.org/whl/cu130
+
+# 4. El entorno de la API
+uv venv venv-api --python 3.12
+VIRTUAL_ENV=venv-api uv pip install -r requirements-api.txt
+
+# 5. La web
+npm --prefix web install
 ```
+
+Los comandos son para Linux y Mac. En Windows los entornos se activan con `venv\Scripts\activate` antes de instalar. Para usar el sistema con Docker alcanza con el paso 1.
+
+Las fotos no son públicas, así que para correr los cuadernos de punta a punta hay que tenerlas e indicar dónde están con `export AIB_DATOS=/ruta/al/dataset`. Sin ellas se pueden leer los cuadernos con sus resultados ya guardados, correr los tests, probar el detector con las fotos de `data/ejemplos/` y usar el sistema con los videos de `videos/`.
 
 ---
 
@@ -265,25 +360,26 @@ uv pip install -r requirements-entrenamiento.txt --extra-index-url https://downl
 
 ### Detectar el yugo en una foto
 
-El detector se usa por consola, en el entorno de entrenamiento. Recibe una o más fotos y devuelve, para cada una, las cajas del yugo con su confianza, en píxeles y como fracción de la foto. Usa el modelo elegido en el cuaderno 4 y su umbral de 0,75, y si hay una GPU la usa.
-
-Para probarlo sin el dataset, en `data/ejemplos/` hay seis fotos de pozos que el modelo no vio en el entrenamiento.
+El detector se usa por consola, en el entorno del worker. Recibe una o más fotos y devuelve, para cada una, las cajas del yugo con su confianza, en píxeles y como fracción de la foto. Usa la versión 3 y su umbral de 0,77, y si hay una GPU la usa.
 
 ```bash
+source venv/bin/activate
 python -m src.predecir data/ejemplos/*.jpg
 python -m src.predecir data/ejemplos/E02_20261008_114037_laterald_c1_20.jpg --salida cajas.json
 ```
 
-| Foto | Qué muestra | Resultado |
-|---|---|---|
-| `A03_..._c1_20.jpg` | Yugo de lazos rojo | Lo encuentra, con 0,93 |
-| `E02_..._c1_20.jpg` | Lazos negros, una variante | Lo encuentra, con 0,94 |
-| `P22_..._c1_21.jpg` | Yugo de bloque oxidado, en 4K | Lo encuentra, con 0,95 |
-| `P03_..._c1_26.jpg` | Yugo de bloque en 1080p, a contraluz | Lo encuentra, con 0,94 |
-| `CAm-24_..._c1_21.jpg` | CAm-24 con la lluvia más fuerte | Lo encuentra, con 0,93 |
-| `E05_..._c1_21.jpg` | El yugo amarillo filmado desde arriba | No lo encuentra, es el caso donde falla |
+Las seis fotos de ejemplo sirven para ver que el detector funciona y no para medirlo, porque la versión 3 las usó al entrenar (cinco) o en validación (P22).
 
-La salida de E02 y de E05 se ve así.
+| Foto | Qué muestra | Confianza |
+|---|---|---|
+| `A03_..._c1_20.jpg` | Yugo de lazos rojo | 0,93 |
+| `E02_..._c1_20.jpg` | Lazos negros, una variante | 0,94 |
+| `P22_..._c1_21.jpg` | Yugo de bloque oxidado, en 4K | 0,94 |
+| `P03_..._c1_26.jpg` | Yugo de bloque en 1080p, a contraluz | 0,92 |
+| `CAm-24_..._c1_21.jpg` | CAm-24 con la lluvia más fuerte | 0,95 |
+| `E05_..._c1_21.jpg` | El yugo amarillo filmado desde arriba, que el MVP no encontraba | 0,95 |
+
+La salida de E02 se ve así.
 
 ```json
 [
@@ -293,45 +389,116 @@ La salida de E02 y de E05 se ve así.
     "alto": 2160,
     "cajas": [
       {
-        "confianza": 0.9444,
-        "x1": 1824.2, "y1": 1266.2, "x2": 1929.2, "y2": 1369.0,
-        "cx": 0.488723, "cy": 0.609989, "w": 0.027333, "h": 0.047609
+        "confianza": 0.9391,
+        "x1": 1828.1, "y1": 1274.0, "x2": 1918.2, "y2": 1368.1,
+        "cx": 0.487802, "cy": 0.61161, "w": 0.02346, "h": 0.04358
       }
     ]
-  },
-  {
-    "imagen": "data/ejemplos/E05_20261102_110844_laterald_c1_21.jpg",
-    "ancho": 3840,
-    "alto": 2160,
-    "cajas": []
   }
 ]
 ```
 
-Si una foto no tiene cajas, el detector no encontró el yugo con ese umbral, que se puede cambiar con `--umbral`. Si una foto no se puede leer, su entrada lleva un campo `error` y el resto se procesa igual. Con `python -m src.predecir --help` se ven todas las opciones.
+Si una foto no tiene cajas, el detector no encontró el yugo con ese umbral, que se puede cambiar con `--umbral`. Con `python -m src.predecir --help` se ven todas las opciones.
+
+### El sistema con Docker
+
+```bash
+docker compose up --build
+```
+
+Con una GPU NVIDIA y el NVIDIA Container Toolkit se agrega el segundo archivo.
+
+```bash
+docker compose -f compose.yaml -f compose.gpu.yaml up --build
+```
+
+La web queda en `http://127.0.0.1:8090`. En otra terminal se manda un video como si llegara del dron. También se puede subir desde la web.
+
+```bash
+docker compose exec api python -m scripts.simular_flighthub /videos/ejemplo_E01.mp4
+```
+
+### El sistema publicado
+
+El sistema quedó instalado en un servidor con una RTX 3090, en modo S3, y la web está publicada en `https://mvp.qntdrones.com`, con una contraseña que hay que pedirle al grupo. El certificado HTTPS lo tiene la máquina de entrada de la red, y el nginx del servidor manda el dominio a la web y pide la contraseña con `docker/aib.conf`. `compose.publico.yaml` suma la web a la red de ese nginx. En el `.env` del servidor los tres archivos van juntos.
+
+```bash
+COMPOSE_FILE=compose.yaml:compose.gpu.yaml:compose.publico.yaml
+```
+
+El detalle está en la sección 6 del cuaderno 9.
+
+### El sistema sin Docker
+
+Cada pieza va en una terminal, desde la raíz del repo, así las tres comparten la carpeta de datos `data/inspecciones/`.
+
+```bash
+# La API
+venv-api/bin/uvicorn servicios.api:app --port 8000
+
+# El worker
+venv/bin/python -m servicios.worker
+
+# La web, en http://localhost:5173
+npm --prefix web run dev
+
+# El video
+venv/bin/python -m scripts.simular_flighthub videos/ejemplo_E01.mp4
+```
+
+Si la API va en otro puerto, la web se levanta con `API_URL=http://127.0.0.1:<puerto>`.
+
+### Los videos de ejemplo
+
+Estos son los resultados que tienen que dar. Los medimos con GPU. Sin GPU YOLO da confianzas apenas distintas y los golpes por minuto pueden cambiar en el segundo decimal, por ejemplo E01 da 4,70.
+
+| Video | Duración | Golpes por minuto | Carrera | Veredicto |
+|---|---|---|---|---|
+| `ejemplo_E01.mp4` | 32 s | 4,68 | 672 px | Apto |
+| `ejemplo_CAm-24.mp4` | 30 s | 2,40 | 737 px | Revisar, un solo ciclo |
+| `ejemplo_CAm-29.mp4` | 32 s | 2,47 | 698 px | Revisar, un solo ciclo |
+
+### La configuración
+
+Todo se configura con variables de entorno. Docker Compose las lee de un archivo `.env`, que se arma copiando `.env.ejemplo` y no se sube al repo. Sin Docker hay que cargarlas en cada terminal, por ejemplo con `set -a; . ./.env; set +a`.
+
+| Variable | Qué hace |
+|---|---|
+| `UMBRAL` | Confianza mínima de YOLO para que una detección sea semilla del híbrido |
+| `MODO` | `local` guarda todo en una carpeta y `s3` usa dos buckets |
+| `BUCKET_ENTRADA`, `BUCKET_SALIDA`, `PREFIJO` | Los buckets y la carpeta dentro de ellos. Tienen que ser buckets distintos |
+| `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_SESSION_TOKEN`, `AWS_DEFAULT_REGION` | Las credenciales y la región de AWS |
+| `COLA_DEMO_URL` | Una cola de SQS propia, con un nombre que empiece con `demo`. La web y el simulador avisan ahí cada video. Vacía, el worker revisa la entrada |
+| `CORREO_USUARIO`, `CORREO_CLAVE`, `CORREO_PARA` | La cuenta de Gmail que avisa, su contraseña de aplicación y quién recibe. Vacías, no se manda nada |
+| `WEB_HOST`, `WEB_PUERTO`, `WEB_URL` | Dónde se publica la web y la dirección que va en el correo |
+
+En modo `s3` los buckets pueden estar compartidos con otros sistemas, así que el código toma algunas precauciones. Trabaja solo dentro de `PREFIJO`, procesa únicamente videos cuyo nombre empieza con `TESTEO_MVP` y guarda los videos de entrada como `.mov`, para no activar avisos pensados para archivos `.mp4`. A `COLA_DEMO_URL` hay que darle una cola creada para este sistema, porque leer una cola de otro le quita sus mensajes. El aviso lo manda quien sube el video, con el mismo formato que los de S3, así no hace falta cambiar la configuración del bucket.
 
 ### El baseline de OpenCV
 
-La búsqueda por plantilla es el punto de comparación y no el producto, así que no tiene un comando para una foto suelta. Corre sobre los conjuntos del dataset y necesita las fotos, porque recorta sus 43 plantillas de las fotos de train cada vez que se ejecuta. Por eso no se puede probar con las fotos de `data/ejemplos/`. Sus predicciones sobre test y CAm-24 ya están guardadas en `models/predicciones/plantillas_test.csv` y `models/predicciones/plantillas_cam24.csv`, con las mismas columnas que las de YOLO más la plantilla y el tamaño que ganaron en cada foto, y el cuaderno 6 las mide desde ahí. Los comandos para volver a correrla con el dataset están más abajo, en la lista para reproducir los resultados.
+La búsqueda por plantilla del MVP es el punto de comparación y no tiene un comando para una foto suelta, porque recorta sus plantillas de las fotos de train. Sus predicciones sobre test y CAm-24 están en `models/predicciones/`, y el cuaderno 6 las mide desde ahí.
 
 ### Los cuadernos y los resultados
 
 Los cuadernos se leen en orden, con el kernel del entorno del proyecto.
 
 ```bash
-jupyter notebook notebooks/01_anotacion.ipynb
+uv run jupyter notebook notebooks/01_anotacion.ipynb
 ```
 
 | Cuaderno | Qué hace |
 |---|---|
 | `01_anotacion` | Revisa las etiquetas, define qué es un yugo y arma las cajas |
 | `02_eda` | Analiza los datos con las cajas y decide el split por pozo |
-| `03_entrenamiento` | Elige el modelo, el `imgsz` y el `batch`, y deja el comando para entrenar |
-| `04_evaluacion` | Elige el modelo y el umbral en validación y mide test, CAm-24 y la velocidad |
-| `05_opencv` | Arma y ajusta el baseline de búsqueda por plantilla, y lo prueba con plantillas del mismo pozo |
-| `06_comparacion_y_conclusiones` | Compara los dos detectores y responde la pregunta del trabajo |
+| `03_entrenamiento` | Elige el modelo, el `imgsz` y el `batch` |
+| `04_evaluacion` | Elige el umbral en validación y mide test, CAm-24 y la velocidad |
+| `05_opencv` | Arma y ajusta el baseline de búsqueda por plantilla |
+| `06_comparacion_y_conclusiones` | Compara los dos detectores del MVP |
+| `07_modelo_nuevo` | Suma datos, entrena el modelo nuevo y la versión 3 y los mide |
+| `08_hibrido` | Explica el detector híbrido y lo mide |
+| `09_sistema` | Cuenta el sistema completo y cómo se calculan las medidas |
 
-Los pasos pesados se corren por consola, y los cuadernos leen lo que guardan. Para reproducir los resultados, estos son los comandos en orden. Los de YOLO van en el entorno de entrenamiento y los de OpenCV en el del proyecto.
+Los pasos pesados se corren por consola, y los cuadernos leen lo que guardan. Los de YOLO van en el entorno del worker y los de OpenCV en el del proyecto. Para el MVP son estos.
 
 ```bash
 # YOLO: entrenar los dos tamaños de imagen
@@ -353,15 +520,51 @@ python -m src.notebooks.plantillas predecir --conjunto cam24
 python -m src.notebooks.plantillas mismo-equipo
 ```
 
-Las predicciones quedan en `models/predicciones/`, con una fila por caja, el centro y el tamaño como fracción de la foto, y la confianza.
+Para el modelo nuevo y la versión 3 son estos. El cuaderno 7 tiene además los de cada conjunto de validación y de test.
 
-```text
-imagen,conf,cx,cy,w,h
-.../E02_..._laterald_c1_01.jpg,0.940444,0.482755,0.126433,0.020363,0.046031
+```bash
+python -m src.notebooks.entrenamiento --modelo yolo26m.pt --imgsz 1536 --batch 6 --modelo-nuevo
+python -m src.notebooks.entrenamiento --modelo yolo26m.pt --imgsz 1536 --batch 6 --modelo-nuevo --version v3
+python -m src.notebooks.evaluacion --pesos models/corridas/yolo26m_1536_b6_v3/weights/best.pt --imgsz 1536 --conjunto test_v3
 ```
 
-Los tests se corren con `pytest`.
+Y las mediciones del híbrido son estas.
 
+```bash
+python -m src.notebooks.medir_hibrido plantilla --video VIDEO.mp4
+python -m src.notebooks.medir_hibrido velocidad --video VIDEO.mp4
+python -m src.notebooks.medir_hibrido val --conjunto val_v3 --umbrales 0.3 0.5 0.77
+python -m src.notebooks.medir_hibrido test --umbral-yolo 0.77 --umbral-semilla 0.77
+```
+
+### Los tests
+
+```bash
+uv run pytest
+```
+
+En el entorno del proyecto se saltean los tests de la API y de S3. Para correrlos todos se suman sus dependencias solo para esa ejecución. S3 y SQS se prueban contra un AWS simulado, sin conectarse a ninguna cuenta.
+
+```bash
+uv run --with fastapi==0.141.1 --with python-multipart==0.0.32 --with httpx==0.28.1 --with boto3==1.44.11 --with "moto[s3,sqs]==5.2.6" pytest
+```
+
+---
+
+## 🗺️ Roadmap
+
+El trabajo final llega hasta acá. Estos son los pasos que quedan pendientes.
+
+- Pasar la carrera a metros o pulgadas.
+- Suavizar mejor la velocidad y la aceleración.
+- Validar las medidas contra una medición en el pozo.
+- Sumar pozos, sobre todo con yugos que el modelo conoce poco.
+- Repetir la evaluación con varias semillas o con validación cruzada dejando un pozo afuera.
+- Comparar contra un baseline más exigente, como HOG con SVM o un YOLO más chico.
+- Agregar usuarios propios a la web, en lugar de una contraseña compartida.
+- Publicar la página en GitHub Pages cuando el repositorio sea público.
+
+---
 
 ## 👥 Autores
 
