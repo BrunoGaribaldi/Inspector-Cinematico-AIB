@@ -472,7 +472,7 @@ Todo se configura con variables de entorno. Docker Compose las lee de un archivo
 | `CORREO_USUARIO`, `CORREO_CLAVE`, `CORREO_PARA` | La cuenta de Gmail que avisa, su contraseña de aplicación y quién recibe. Vacías, no se manda nada |
 | `WEB_HOST`, `WEB_PUERTO`, `WEB_URL` | Dónde se publica la web y la dirección que va en el correo |
 
-En modo `s3` los buckets pueden estar compartidos con otros sistemas, así que el código toma algunas precauciones. Trabaja solo dentro de `PREFIJO`, procesa únicamente videos cuyo nombre empieza con `TESTEO_MVP` y guarda los videos de entrada como `.mov`, para no activar avisos pensados para archivos `.mp4`. A `COLA_DEMO_URL` hay que darle una cola creada para este sistema, porque leer una cola de otro le quita sus mensajes. El aviso lo manda quien sube el video, con el mismo formato que los de S3, así no hace falta cambiar la configuración del bucket.
+En modo `s3` los buckets pueden estar compartidos con otros sistemas, así que el código toma algunas precauciones. Trabaja solo dentro de `PREFIJO`, procesa únicamente videos cuyo nombre empieza con `TESTEO_MVP` y guarda los videos de entrada como `.mov`, para no activar avisos pensados para archivos `.mp4`. A `COLA_DEMO_URL` hay que darle una cola creada para este sistema, porque leer una cola de otro le quita sus mensajes. Conviene que esa cola tenga una cola de errores que reciba el aviso después de 3 intentos, porque si no un video roto se reintenta cada 10 minutos y manda un correo cada vez. El aviso lo manda quien sube el video, con el mismo formato que los de S3, así no hace falta cambiar la configuración del bucket.
 
 ### El baseline de OpenCV
 
