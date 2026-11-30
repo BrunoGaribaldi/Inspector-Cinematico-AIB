@@ -122,7 +122,7 @@ Lo generamos nosotros. Filmamos los AIB con drones DJI Matrice 4TD, operados con
 |---|---|
 | Fuente | Propio, videos de dron filmados entre el 1 de octubre y el 28 de noviembre de 2026 |
 | MVP | 4.352 fotos laterales de 43 pozos (96 tomas), más 720 fotos de CAm-24 |
-| Modelo final | 5.892 fotos de 53 pozos (148 tomas) entre train y validación, más 200 fotos de 6 videos para su test |
+| Modelo final | 5.892 fotos de 48 pozos físicos, registrados con 53 nombres (148 tomas) entre train y validación, más 200 fotos de 6 videos para su test |
 | Variables | 88 columnas por foto en los manifiestos, con el pozo, la vista y la toma, la telemetría del dron, medidas de la imagen y el clima |
 | Variable objetivo | La caja del yugo (centro, ancho y alto). En cada toma se dibujaron algunas a mano y el resto se propagó con OpenCV |
 | Licencia del dataset | Privado. Las fotos no se publican, salvo seis de ejemplo en `data/ejemplos/`. En el repo hay además figuras, recortes y tres videos cortos para probar el sistema |
@@ -187,7 +187,9 @@ YOLO solo deja cuadros sin caja y sin GPU es lento. En cambio `matchTemplate` es
 
 ### El sistema
 
-![Las piezas del sistema y el camino de un video](docs/img/sistema/arquitectura.png)
+![Las piezas del sistema y el camino de un video, en la demo y en el producto](docs/img/sistema/arquitectura.png)
+
+La figura separa la demo, que es lo que hicimos, del producto, que es una propuesta. Cambia cómo llega el video y quién avisa, y desde el worker en adelante todo es igual.
 
 El video llega a una entrada, que puede ser una carpeta o un bucket de S3. Un **worker** lo procesa y guarda el resultado, una **API** lo lee y la **web** lo muestra. El [cuaderno 9](notebooks/09_sistema.ipynb) lo cuenta completo.
 
@@ -213,6 +215,7 @@ Los dos detectores se midieron con el mismo código, en los 9 pozos de test y en
 |---|---|---|
 | Acierto por foto en test | 17,6 % (6 a 28) | **93,5 %** (83 a 98) |
 | Acierto por foto en test sin E05 | 18,2 % | **96,9 %** |
+| Acierto en las 367 fotos de test con la caja dibujada a mano | 20,4 % | **95,9 %** |
 | Acierto por foto en CAm-24 | 3,1 % | **92,3 %** |
 | Falsos positivos en test (1.160 fotos) | 119 | **1** |
 | Precisión / recall en test | 0,632 / 0,176 | **0,999 / 0,935** |
@@ -256,7 +259,7 @@ Las dos comparaciones usan solo cajas dibujadas a mano, porque las propagadas sa
 
 ### Análisis crítico
 
-En el MVP se dio el segundo caso de la regla, porque OpenCV queda debajo de 50 % y su intervalo también. La búsqueda por plantilla compara píxeles, y entre pozos cambian el diseño, la pintura, la luz y el fondo. YOLO falló con lo que no había visto, como el yugo amarillo de E05. Contra el criterio de éxito, el mAP50 en test dio 0,965 (pedíamos 0,90) y en CAm-24 no hubo caída entre horarios. El recall de 0,85 en el peor grupo se cumplió en franja y en las pinturas roja y óxido, pero no con el amarillo de E05, que es un solo pozo. Test tenía solo 9 pozos, parte de las cajas se propagó con OpenCV, y A11 resultó ser el mismo pozo que A02, que estaba en train. Sin A11 el acierto en test pasa de 93,5 % a 93,2 %.
+En el MVP se dio el segundo caso de la regla, porque OpenCV queda debajo de 50 % y su intervalo también. La búsqueda por plantilla compara píxeles, y entre pozos cambian el diseño, la pintura, la luz y el fondo. YOLO falló con lo que no había visto, como el yugo amarillo de E05. Contra el criterio de éxito, el mAP50 en test dio 0,965 (pedíamos 0,90) y en CAm-24 no hubo caída entre horarios. El recall de 0,85 en el peor grupo se cumplió en franja y en las pinturas roja y óxido, pero no con el amarillo de E05, que es un solo pozo. Parte de las cajas se propagó con OpenCV, pero midiendo solo con las dibujadas a mano la conclusión es la misma. Test tenía solo 9 pozos, y A11 resultó ser el mismo pozo que A02, que estaba en train. Sin A11 el acierto en test pasa de 93,5 % a 93,2 %.
 
 Los modelos siguientes mejoraron justo en lo que les mostramos, lo que también marca su límite. El test de la versión 3 es chico y usa pozos que el modelo ya conocía de otro día, así que muestra que ahora reconoce esos yugos pero no cómo anda con un yugo nuevo. Con su umbral de 0,77 deja sin caja fotos donde el yugo está bien encontrado con menos confianza. El umbral de 0,5 de la tabla es una segunda medida, y el resultado oficial es el de su umbral.
 
@@ -458,6 +461,8 @@ Estos son los resultados que tienen que dar. Los medimos con GPU. Sin GPU YOLO d
 | `ejemplo_CAm-24.mp4` | 30 s | 2,40 | 737 px | Revisar, un solo ciclo |
 | `ejemplo_CAm-29.mp4` | 32 s | 2,47 | 698 px | Revisar, un solo ciclo |
 
+Los tres se usan como `.mp4` en los dos modos. En modo `s3` el sistema les cambia solo la extensión a `.mov` al subirlos, sin convertirlos, y en modo local quedan como `.mp4`. No hace falta preparar archivos `.mov`.
+
 ### La configuración
 
 Todo se configura con variables de entorno. Docker Compose las lee de un archivo `.env`, que se arma copiando `.env.ejemplo` y no se sube al repo. Sin Docker hay que cargarlas en cada terminal, por ejemplo con `set -a; . ./.env; set +a`.
@@ -472,7 +477,7 @@ Todo se configura con variables de entorno. Docker Compose las lee de un archivo
 | `CORREO_USUARIO`, `CORREO_CLAVE`, `CORREO_PARA` | La cuenta de Gmail que avisa, su contraseña de aplicación y quién recibe. Vacías, no se manda nada |
 | `WEB_HOST`, `WEB_PUERTO`, `WEB_URL` | Dónde se publica la web y la dirección que va en el correo |
 
-En modo `s3` los buckets pueden estar compartidos con otros sistemas, así que el código toma algunas precauciones. Trabaja solo dentro de `PREFIJO`, procesa únicamente videos cuyo nombre empieza con `TESTEO_MVP` y guarda los videos de entrada como `.mov`, para no activar avisos pensados para archivos `.mp4`. A `COLA_DEMO_URL` hay que darle una cola creada para este sistema, porque leer una cola de otro le quita sus mensajes. Conviene que esa cola tenga una cola de errores que reciba el aviso después de 3 intentos, porque si no un video roto se reintenta cada 10 minutos y manda un correo cada vez. El aviso lo manda quien sube el video, con el mismo formato que los de S3, así no hace falta cambiar la configuración del bucket.
+En modo `s3` los buckets pueden estar compartidos con otros sistemas, así que el código toma algunas precauciones. Trabaja solo dentro de `PREFIJO`, procesa únicamente videos cuyo nombre empieza con `TESTEO_MVP` y guarda los videos de entrada `.mp4` como `.mov`, para no activar avisos pensados para archivos `.mp4`. A `COLA_DEMO_URL` hay que darle una cola creada para este sistema, porque leer una cola de otro le quita sus mensajes. Conviene que esa cola tenga una cola de errores que reciba el aviso después de 3 intentos, porque si no un video roto se reintenta cada 10 minutos y manda un correo cada vez. El aviso lo manda quien sube el video, con el mismo formato que los de S3, así no hace falta cambiar la configuración del bucket. Estas precauciones son de la demo. Un producto con buckets propios no las necesitaría, pero habría que cambiar el código, como cuenta la sección 2 del cuaderno 9.
 
 ### El baseline de OpenCV
 
@@ -546,7 +551,7 @@ uv run pytest
 En el entorno del proyecto se saltean los tests de la API y de S3. Para correrlos todos se suman sus dependencias solo para esa ejecución. S3 y SQS se prueban contra un AWS simulado, sin conectarse a ninguna cuenta.
 
 ```bash
-uv run --with fastapi==0.141.1 --with python-multipart==0.0.32 --with httpx==0.28.1 --with boto3==1.44.11 --with "moto[s3,sqs]==5.2.6" pytest
+uv run --with fastapi==0.141.1 --with python-multipart==0.0.32 --with httpx==0.28.1 --with boto3==1.44.11 --with "moto[s3,sqs]==5.2.6" python -m pytest
 ```
 
 ---
@@ -559,8 +564,6 @@ El trabajo final llega hasta acá. Estos son los pasos que quedan pendientes.
 - Suavizar mejor la velocidad y la aceleración.
 - Validar las medidas contra una medición en el pozo.
 - Sumar pozos, sobre todo con yugos que el modelo conoce poco.
-- Repetir la evaluación con varias semillas o con validación cruzada dejando un pozo afuera.
-- Comparar contra un baseline más exigente, como HOG con SVM o un YOLO más chico.
 - Agregar usuarios propios a la web, en lugar de una contraseña compartida.
 - Publicar la página en GitHub Pages cuando el repositorio sea público.
 
