@@ -69,12 +69,30 @@ def test_procesar_mide_un_video_y_guarda_los_cuadros(tmp_path):
 def test_hay_una_posicion_por_cuadro_y_queda_en_la_tabla(tmp_path):
     r = procesar(crear_video(tmp_path / "v.mp4", segundos=10), tmp_path / "salida")
     tabla = pd.read_csv(tmp_path / "salida" / r["tabla"])
-    assert list(tabla.columns) == [*COLUMNAS, "camara_y"] and len(tabla) == 10 * FPS
+    assert list(tabla.columns) == [*COLUMNAS, "camara_y", "y_fina"] and len(tabla) == 10 * FPS
     assert (tabla.estado != "sin_deteccion").all()
     # YOLO corre en 1 de cada 5 cuadros y la plantilla sigue al yugo en los otros 4
     assert set(tabla.estado[tabla.cuadro % 5 == 0]) == {"yolo"} and set(tabla.estado[tabla.cuadro % 5 != 0]) == {"plantilla"}
     assert np.abs(tabla.y - altura(tabla.cuadro)).max() < 2
     assert (tabla.camara_y == 0).all()
+    # la posición fina no toca la del híbrido, va en su columna
+    assert r["posicion"]["metodo"] == "recortes" and np.std(tabla.y_fina - altura(tabla.cuadro)) < 0.5
+
+
+@pytest.mark.parametrize("error, motivo", [(src.pipeline.deteccion.posicion.NoSePuede("tardaba demasiado"), "tardaba demasiado"),
+                                           (RuntimeError("detalle interno"), "error interno")])
+def test_si_la_posicion_fina_falla_la_inspeccion_sale_igual(tmp_path, monkeypatch, error, motivo):
+    def medir(*a, **k):
+        raise error
+
+    video = crear_video(tmp_path / "v.mp4")
+    con = procesar(video, tmp_path / "con")
+    monkeypatch.setattr(src.pipeline.deteccion.posicion, "medir", medir)
+    sin = procesar(video, tmp_path / "sin")
+    assert sin["posicion"] == {"metodo": None, "motivo": motivo}
+    for clave in ("spm", "carrera_px", "pms_px", "pmi_px", "avisos", "veredicto"):
+        assert sin[clave] == con[clave]
+    assert len(sin["series"]["aceleracion"]) == len(con["series"]["aceleracion"])
 
 
 def test_el_video_anotado_tiene_todos_los_cuadros_y_un_color_por_detector(tmp_path):

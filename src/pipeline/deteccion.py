@@ -2,8 +2,10 @@
 
 La detección es la del híbrido (src/hibrido, 08_hibrido.ipynb): YOLO busca el yugo en 1 de cada 5 cuadros y
 matchTemplate lo sigue en los demás, así que hay una posición por cuadro. Después una tercera lectura del video mide
-cuánto se movió la cámara y arma el video con las cajas dibujadas.
+cuánto se movió la cámara y arma el video con las cajas dibujadas. Al final se afina la posición para poder calcular la
+aceleración (posicion.py).
 """
+import logging
 import subprocess
 from functools import lru_cache
 
@@ -12,6 +14,7 @@ import numpy as np
 
 from src.hibrido import detectar
 from src.hibrido import parametros as P
+from src.pipeline import posicion
 
 PASO_CAMARA = 3  # la cámara se mide en 1 de cada 3 cuadros y en el resto se interpola
 ANCHO_IMAGEN = 1920
@@ -19,7 +22,9 @@ ANCHO_FONDO = 960  # para medir el movimiento de la cámara alcanza con la image
 ANCHO_VIDEO = 1280
 COLOR = {"yolo": (61, 179, 242), "plantilla": (230, 140, 40)}  # naranja si la encontró YOLO, azul si la plantilla
 NOMBRE = {"yolo": "YOLO", "plantilla": "plantilla"}
-PARTE_HIBRIDO = 0.75  # del avance informado: el híbrido lee el video dos veces y corre YOLO
+PARTE_HIBRIDO = 0.5  # del avance informado: el híbrido lee el video dos veces y corre YOLO
+PARTE_CAMARA = 0.2  # la tercera lectura. Lo que queda es de la posición fina
+log = logging.getLogger(__name__)
 
 
 @lru_cache(maxsize=1)
@@ -131,23 +136,43 @@ def _tercera_lectura(video, n, fps, cajas, destino, informar):
     return np.interp(np.arange(n), medidos, camara)
 
 
+def _posicion_fina(video, tabla, camara_y, progreso):
+    """(altura afinada en cada cuadro, cómo se midió o por qué no). Es un agregado y nunca hace fallar la inspección:
+    si no se puede medir, la altura queda toda en NaN."""
+    try:
+        y, _, datos = posicion.medir(video, tabla, camara_y, progreso)
+        return y, datos
+    except posicion.NoSePuede as e:
+        motivo = str(e)
+    except Exception:
+        log.exception("No se pudo afinar la posición")
+        motivo = "error interno"
+    return np.full(len(tabla), np.nan), {"metodo": None, "motivo": motivo}
+
+
 def leer_posiciones(video, detector, umbral=P.UMBRAL_SEMILLA, progreso=None, destino=None):
-    """Una fila por cuadro: tiempo, y y alto de la caja del yugo (NaN si no hubo) y desplazamiento vertical
-    acumulado del fondo. Con `destino`, además guarda ahí el video con las cajas dibujadas.
+    """Una fila por cuadro: tiempo, y y alto de la caja del yugo (NaN si no hubo), desplazamiento vertical acumulado
+    del fondo, y la y afinada y sin el movimiento de la cámara (`y_fina`), con cómo se midió en `posicion`. Con
+    `destino`, además guarda ahí el video con las cajas dibujadas.
 
     `detector` es el de cargar_modelo(), o uno falso en los tests, con `mejor_caja(cuadro)`. `umbral` es la
     confianza mínima de YOLO para que una detección sea semilla del híbrido. También devuelve la tabla del híbrido,
-    con una columna más para la cámara.
+    con una columna más para la cámara y otra para la posición fina.
     """
     tabla, datos = detectar(video, _parte(progreso, 0, PARTE_HIBRIDO), umbral, detector)
     n, fps = datos["cuadros"], datos["fps"]
     if not n:
         raise ValueError("El video no tiene cuadros")
     cajas = _cajas(tabla)
-    camara_y = _tercera_lectura(video, n, fps, cajas, destino, _parte(progreso, PARTE_HIBRIDO, 1 - PARTE_HIBRIDO))
-    tabla["camara_y"] = np.round(camara_y, 2)
+    camara_y = _tercera_lectura(video, n, fps, cajas, destino, _parte(progreso, PARTE_HIBRIDO, PARTE_CAMARA))
+    listo = PARTE_HIBRIDO + PARTE_CAMARA
+    y_fina, como = _posicion_fina(video, tabla, camara_y, _parte(progreso, listo, 1 - listo))
+    if progreso:
+        progreso(1.0)
+    tabla["camara_y"], tabla["y_fina"] = np.round(camara_y, 2), np.round(y_fina, 3)
     return {"t": tabla["t"].to_numpy(float), "y": tabla["y"].to_numpy(float), "alto": tabla["h"].to_numpy(float),
-            "camara_y": camara_y, "cajas": cajas, "fps": fps, "duracion_s": n / fps, "tabla": tabla}
+            "camara_y": camara_y, "y_fina": y_fina, "posicion": como, "cajas": cajas, "fps": fps, "duracion_s": n / fps,
+            "tabla": tabla}
 
 
 def guardar_cuadro(video, indice, y, caja, destino):
