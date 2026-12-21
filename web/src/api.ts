@@ -24,6 +24,8 @@ export interface Resultado {
   cuadros_detectados_pct: number
   avisos: string[]
   series: { t: number[]; posicion: number[]; velocidad: number[]; aceleracion: number[] }
+  /** Con qué posición se calcularon las curvas. Falta en las inspecciones viejas. */
+  posicion?: { metodo: 'recortes' | 'detector' | null }
   imagenes: { pms: string | null; pmi: string | null }
   video?: string | null
 }

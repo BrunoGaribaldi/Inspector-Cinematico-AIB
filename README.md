@@ -104,7 +104,7 @@ El trabajo usa solo vistas laterales con el dron quieto. Quedan afuera las otras
 
 - [Python 3.12](https://www.python.org/)
 - [Ultralytics YOLO](https://docs.ultralytics.com/) (`yolo26m`) y [PyTorch](https://pytorch.org/), para entrenar y predecir
-- [OpenCV](https://opencv.org/), para el baseline, para propagar las cajas al anotar, para seguir el yugo y para medir el movimiento de la cámara
+- [OpenCV](https://opencv.org/), para el baseline, para propagar las cajas al anotar, para seguir el yugo, para afinar su posición y para medir el movimiento de la cámara
 - [pandas](https://pandas.pydata.org/), [NumPy](https://numpy.org/), [SciPy](https://scipy.org/) y [matplotlib](https://matplotlib.org/)
 - [FastAPI](https://fastapi.tiangolo.com/) y [Vue](https://vuejs.org/), para la API y la web
 - [boto3](https://boto3.amazonaws.com/v1/documentation/api/latest/index.html), para S3 y SQS
@@ -193,7 +193,11 @@ La figura separa la demo, que es lo que hicimos, del producto, que es una propue
 
 El video llega a una entrada, que puede ser una carpeta o un bucket de S3. Un **worker** lo procesa y guarda el resultado, una **API** lo lee y la **web** lo muestra. El [cuaderno 9](notebooks/09_sistema.ipynb) lo cuenta completo.
 
-Los puntos muertos son los extremos de la posición vertical del yugo, suavizada con un filtro de Savitzky-Golay. Los golpes por minuto salen del tiempo entre dos puntos muertos del mismo tipo, y la carrera de la diferencia de altura entre los dos. Si en el video entra un solo ciclo, el período se estima entre dos pasadas por la mitad del recorrido. Cada video termina con un veredicto.
+Los puntos muertos son los extremos de la posición vertical del yugo, suavizada con un filtro de Savitzky-Golay. Los golpes por minuto salen del tiempo entre dos puntos muertos del mismo tipo, y la carrera de la diferencia de altura entre los dos. Si en el video entra un solo ciclo, el período se estima entre dos pasadas por la mitad del recorrido.
+
+La velocidad y la aceleración necesitan una posición más fina, porque derivar agranda los errores chicos. Para eso el video se vuelve a leer y el yugo se compara en cada cuadro con 7 recortes fijos del mismo video, que sacan los saltos de 1 o 2 píxeles que deja el híbrido al cambiar de semilla. También se le resta el movimiento del dron, medido con puntos quietos cerca del pozo. Este paso no cambia los golpes por minuto, la carrera ni el veredicto.
+
+Cada video termina con un veredicto.
 
 | Veredicto | Cuándo |
 |---|---|
@@ -257,6 +261,18 @@ Las dos comparaciones usan solo cajas dibujadas a mano, porque las propagadas sa
 | YOLO en todos los cuadros | 22,8 | 563,6 |
 | Híbrido | **14,4** | **145,2** |
 
+### La aceleración
+
+Un equipo que trabaja parejo hace casi lo mismo en cada vuelta, así que lo que cambia la curva de una vuelta a la siguiente es sobre todo error de medición. Lo medimos en 9 videos de 6 pozos, grabados con el dron quieto. Va en porcentaje de la aceleración típica del equipo, y cuanto más bajo mejor.
+
+| Cómo se calcula la aceleración | Diferencia entre vueltas (mediana) | Del mejor al peor video |
+|---|---|---|
+| Posición del híbrido, restando cuadros vecinos | 31 % | 13 a 84 % |
+| Posición del híbrido, con la derivada del polinomio que la suaviza | 15 % | 7 a 41 % |
+| **Posición fina**, con la derivada del polinomio | **5 %** | 3 a 15 % |
+
+![La velocidad y la aceleración, antes y ahora](docs/img/sistema/velocidad_aceleracion.png)
+
 ### Análisis crítico
 
 En el MVP se dio el segundo caso de la regla, porque OpenCV queda debajo de 50 % y su intervalo también. La búsqueda por plantilla compara píxeles, y entre pozos cambian el diseño, la pintura, la luz y el fondo. YOLO falló con lo que no había visto, como el yugo amarillo de E05. Contra el criterio de éxito, el mAP50 en test dio 0,965 (pedíamos 0,90) y en CAm-24 no hubo caída entre horarios. El recall de 0,85 en el peor grupo se cumplió en franja y en las pinturas roja y óxido, pero no con el amarillo de E05, que es un solo pozo. Parte de las cajas se propagó con OpenCV, pero midiendo solo con las dibujadas a mano la conclusión es la misma. Test tenía solo 9 pozos, y A11 resultó ser el mismo pozo que A02, que estaba en train. Sin A11 el acierto en test pasa de 93,5 % a 93,2 %.
@@ -265,7 +281,7 @@ Los modelos siguientes mejoraron justo en lo que les mostramos, lo que también 
 
 Con respecto al uso de OpenCV, no armamos un baseline más exigente. Lo usamos para lo que sí hace bien, seguir al yugo una vez que YOLO lo encontró. En el test en video interpolar en línea recta anduvo tan bien como el híbrido porque los huecos eran cortos, pero interpolar inventa posiciones y altera las velocidades que después se quieren analizar. El híbrido necesita que el dron esté quieto, arrastra los errores de sus semillas y no puede hacer nada si YOLO no encuentra el yugo en ningún momento.
 
-En las mediciones, la carrera está en píxeles y sirve para comparar un mismo equipo filmado desde el mismo punto. La aceleración tiene ruido porque sale de derivar dos veces. Para medir bien los golpes por minuto hacen falta al menos dos ciclos, y con uno solo el sistema los estima y marca el video para revisar. No contrastamos las medidas con un conteo en el pozo ni con otro instrumento.
+En las mediciones, la carrera está en píxeles y sirve para comparar un mismo equipo filmado desde el mismo punto. La aceleración se repite bien de una vuelta a la otra cuando el dron está quieto. Si se mueve durante el video mejora, pero no alcanza para confiar en ella. Para medir bien los golpes por minuto hacen falta al menos dos ciclos, y con uno solo el sistema los estima y marca el video para revisar. No contrastamos las medidas con un conteo en el pozo ni con otro instrumento.
 
 En el sistema, el almacenamiento en S3 y la cola de SQS se probaron con un video real y una cola propia, donde el aviso lo manda el sistema al subir el video y no S3. La subida desde la plataforma del dron está simulada. La web no tiene usuarios propios. La publicada en el servidor pide una contraseña compartida que pone nginx.
 
@@ -540,6 +556,12 @@ python -m src.notebooks.medir_hibrido plantilla --video VIDEO.mp4
 python -m src.notebooks.medir_hibrido velocidad --video VIDEO.mp4
 python -m src.notebooks.medir_hibrido val --conjunto val_v3 --umbrales 0.3 0.5 0.77
 python -m src.notebooks.medir_hibrido test --umbral-yolo 0.77 --umbral-semilla 0.77
+```
+
+La mejora de la aceleración con la posición fina se mide sobre una carpeta con videos.
+
+```bash
+python -m src.notebooks.medir_posicion CARPETA_CON_VIDEOS
 ```
 
 ### Los tests

@@ -13,6 +13,7 @@ MARGEN_HUECO_S = 0.25
 CAMBIO_ZOOM = 0.3  # fracción de la altura de caja
 MOVIMIENTO_CAMARA = 0.05  # vertical, como fracción de la carrera
 HISTERESIS = 0.1  # fracción de la amplitud a cada lado de la mitad del recorrido
+COBERTURA_FINA = 0.8  # parte de los cuadros con detección que tiene que tener la posición fina para usarla
 
 
 def _rango(v):
@@ -59,12 +60,31 @@ def _periodos_por_la_mitad(t, y, mitad, banda):
     return np.concatenate([np.diff(pasadas[True]), np.diff(pasadas[False])])
 
 
-def calcular_metricas(t, y, alto, camara_y):
+def _series(t, y, pmi):
+    """Tiempo, posición, velocidad y aceleración, con arriba positivo y el cero en los PMI o, si no se vieron, en el
+    punto más bajo. La velocidad y la aceleración son las derivadas del mismo polinomio que suaviza la posición.
+    Restando cuadros vecinos, en cambio, vuelve a aparecer el temblor que el suavizado sacó. Las curvas empiezan media
+    ventana después y terminan media ventana antes, porque en las puntas no hay datos de los dos lados y la aceleración
+    se dispara."""
+    paso = np.median(np.diff(t)) if len(t) > 1 else 1.0
+    ventana = max(5, int(VENTANA_SUAVIZADO_S / paso) | 1)
+    if len(y) > ventana:
+        suave, velocidad, aceleracion = (savgol_filter(y, ventana, 3, deriv=d, delta=paso) for d in range(3))
+    else:
+        suave, velocidad, aceleracion = y, np.zeros_like(y), np.zeros_like(y)
+    cero = np.median(suave[pmi]) if len(pmi) else suave.max()
+    borde = ventana // 2 if len(y) > 2 * ventana else 0
+    return tuple(v[borde:len(y) - borde] for v in (t, cero - suave, -velocidad, -aceleracion))
+
+
+def calcular_metricas(t, y, alto, camara_y, y_fina=None):
     """Un valor por cuadro procesado; NaN en y, alto donde no hubo detección.
 
     y es la coordenada de imagen (crece hacia abajo): el punto muerto superior (PMS)
     es el mínimo de y, y el inferior (PMI) el máximo. camara_y es cuánto se desplazó
-    en vertical el fondo desde el primer cuadro.
+    en vertical el fondo desde el primer cuadro. y_fina es la posición afinada y sin el movimiento de la cámara
+    (posicion.py): con ella se calculan las series, y si falta se usa y. SPM, carrera, avisos y veredicto salen
+    siempre de y.
 
     El veredicto es "no_sirve" si no se pudo medir SPM o carrera, "revisar" si se midió
     pero hay algún aviso, y "apto" si no hay ninguno.
@@ -101,6 +121,7 @@ def calcular_metricas(t, y, alto, camara_y):
     t_tramo = t[tramo]
     y_tramo = np.interp(t_tramo, t[hay], y[hay])
 
+    indices_pmi = []
     fps = 1 / np.median(np.diff(t))
     ventana = max(5, int(VENTANA_SUAVIZADO_S * fps) | 1)
     if len(y_tramo) > ventana:
@@ -127,6 +148,7 @@ def calcular_metricas(t, y, alto, camara_y):
             un_solo_ciclo = len(pmi) < 2 and len(pms) < 2
             pmi, pms = pmi[~marca[pmi]], pms[~marca[pms]]
             if len(pmi) and len(pms):
+                indices_pmi = pmi
                 pmi_px, pms_px = float(np.median(y_tramo[pmi])), float(np.median(y_tramo[pms]))
                 resultado.update(
                     carrera_px=pmi_px - pms_px, pms_px=pms_px, pmi_px=pmi_px,
@@ -151,13 +173,17 @@ def calcular_metricas(t, y, alto, camara_y):
         avisos.append("No quedan ciclos completos sin huecos para medir" if len(largos) else
                       "No hay ciclos suficientes para medir: grabar un video más largo")
 
-    # En las series "arriba" es positivo y el cero es el punto más bajo
-    posicion = (resultado["pmi_px"] or y_tramo.max()) - y_tramo
-    velocidad = np.gradient(posicion, t_tramo) if len(posicion) > 1 else np.zeros_like(posicion)
-    aceleracion = np.gradient(velocidad, t_tramo) if len(posicion) > 1 else np.zeros_like(posicion)
+    # Las series salen de la posición fina si alcanza, y si no de la misma posición que el resto
+    y_serie = np.interp(t_tramo, t[hay], y[hay])
+    if y_fina is not None:
+        fina = np.asarray(y_fina, dtype=float)
+        con_fina = np.isfinite(fina)
+        if con_fina[hay].mean() >= COBERTURA_FINA:
+            y_serie = np.interp(t_tramo, t[con_fina], fina[con_fina])
+    t_serie, posicion, velocidad, aceleracion = _series(t_tramo, y_serie, indices_pmi)
 
     return {**resultado, "cuadros_detectados_pct": float(detectado), "avisos": avisos,
             "veredicto": _veredicto(resultado, avisos),
             "series": {nombre: np.round(v, 3).tolist() for nombre, v in
-                       (("t", t_tramo), ("posicion", posicion),
+                       (("t", t_serie), ("posicion", posicion),
                         ("velocidad", velocidad), ("aceleracion", aceleracion))}}

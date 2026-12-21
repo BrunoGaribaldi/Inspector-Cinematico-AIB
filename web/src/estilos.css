@@ -105,6 +105,7 @@ dt { font-size: 0.8rem; color: var(--tenue); }
 dd { margin: 4px 0 0; font-size: 1.7rem; font-weight: 700; }
 dd span { margin-left: 4px; font-size: 0.85rem; font-weight: 400; color: var(--tenue); }
 
+.nota { margin: 0; font-size: 0.85rem; color: var(--tenue); }
 figure { margin: 0; background: var(--panel); border: 1px solid var(--borde); border-radius: 8px; padding: 12px; }
 figcaption { font-size: 0.9rem; font-weight: 600; margin-bottom: 6px; }
 svg { display: block; width: 100%; height: auto; }

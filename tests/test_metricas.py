@@ -145,3 +145,31 @@ def test_una_sola_deteccion_no_rompe():
     for v in (y, alto):
         v[1:] = np.nan
     assert calcular_metricas(t, y, alto, camara)["spm"] is None
+
+
+def test_la_aceleracion_maxima_coincide_con_la_teorica():
+    r = calcular_metricas(*senal(spm=6, amplitud=100))
+    # también en las puntas, donde la ventana del suavizado no estaría completa
+    assert np.max(np.abs(r["series"]["aceleracion"])) == pytest.approx(100 * (2 * np.pi * 0.1) ** 2, rel=0.05)
+    assert 0.3 < r["series"]["t"][0] < 0.7 and 59.2 < r["series"]["t"][-1] < 59.7
+
+
+def test_con_la_posicion_fina_las_series_salen_de_ella_y_las_medidas_no_cambian():
+    t, limpia, alto, camara = senal(duracion=60, spm=6)
+    camara = 8 * np.sin(2 * np.pi * t / 7)  # un vaivén del dron
+    y = limpia + camara + np.random.default_rng(1).normal(0, 1.5, len(t))
+    sin, con = calcular_metricas(t, y, alto, camara), calcular_metricas(t, y, alto, camara, limpia)
+    verdad = 100 * (2 * np.pi * 0.1) ** 2 * np.sin(2 * np.pi * 0.1 * np.array(sin["series"]["t"]))  # arriba positivo
+    error = lambda r: np.std(np.array(r["series"]["aceleracion"]) - verdad)
+    assert error(con) < 0.2 * error(sin)
+    assert np.median(np.sort(con["series"]["posicion"])[:20]) == pytest.approx(0, abs=1)  # el cero sigue en el PMI
+    for clave in ("spm", "carrera_px", "pms_px", "pmi_px", "avisos", "veredicto"):
+        assert con[clave] == sin[clave]
+
+
+def test_una_posicion_fina_con_poca_cobertura_no_se_usa():
+    t, y, alto, camara = senal()
+    fina = np.where(np.arange(len(t)) % 2 == 0, y + 50, np.nan)  # la mitad de los cuadros
+    assert calcular_metricas(t, y, alto, camara, fina)["series"] == calcular_metricas(t, y, alto, camara)["series"]
+    nada = np.full(len(t), np.nan)
+    assert calcular_metricas(t, y, alto, camara, nada)["series"] == calcular_metricas(t, y, alto, camara)["series"]

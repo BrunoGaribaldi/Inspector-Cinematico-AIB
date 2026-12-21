@@ -19,6 +19,11 @@ const tarjetas = computed(() => {
   ]
 })
 
+const POSICION = {
+  recortes: 'Las curvas usan la posición afinada, sin el movimiento de la cámara.',
+  detector: 'Las curvas usan la posición del detector, sin el movimiento de la cámara.',
+}
+
 const FOTOS = [
   { cual: 'pms', titulo: 'Punto muerto superior' },
   { cual: 'pmi', titulo: 'Punto muerto inferior' },
@@ -57,6 +62,9 @@ const FOTOS = [
       <video :src="urlVideo(inspeccion.id)" controls loop muted playsinline preload="metadata" />
     </figure>
 
+    <p v-if="inspeccion.resultado.posicion?.metodo" class="nota">
+      {{ POSICION[inspeccion.resultado.posicion.metodo] }}
+    </p>
     <Grafico titulo="Posición (arriba positivo)" unidad="px"
              :t="inspeccion.resultado.series.t" :valores="inspeccion.resultado.series.posicion" />
     <Grafico titulo="Velocidad" unidad="px/s"
